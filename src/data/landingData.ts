@@ -1,0 +1,228 @@
+import {
+  CandidatePipelineItem,
+  Opportunity,
+  WorkflowStep,
+} from '../types/landing';
+
+export const HERO_MATCH_SCENARIOS = [
+  {
+    id: 'nurse',
+    roleTitle: 'Registered Nurse — ICU',
+    organization: 'St. Jude Metropolitan Hospital',
+    location: 'Boston, MA • On-site',
+    candidateName: 'Sarah Jenkins, BSN, RN',
+    candidateSource: 'Sarah_Jenkins_CV.pdf (Parsed)',
+    matchScore: 94,
+    eligibilityLabel: 'Eligible • High Fit',
+    matchedQualifications: [
+      { label: 'B.S. in Nursing (BSN)', evidence: 'Verified in Education' },
+      { label: 'Active State RN License', evidence: 'License #RN-884920' },
+      { label: '4.5 yrs Acute & ICU Care', evidence: 'Mercy General (2022–2026)' },
+      { label: 'BLS & ACLS Certifications', evidence: 'Current through 2027' },
+    ],
+    missingQualifications: [
+      'CCRN Specialty Certification (Preferred, not mandatory)',
+    ],
+  },
+  {
+    id: 'engineer',
+    roleTitle: 'Senior Full-Stack Engineer',
+    organization: 'Northstar Health Systems',
+    location: 'Chicago, IL • Hybrid',
+    candidateName: 'Daniel Okafor, M.Sc.',
+    candidateSource: 'Daniel_Okafor_Resume.docx (Parsed)',
+    matchScore: 91,
+    eligibilityLabel: 'Eligible • Strong Fit',
+    matchedQualifications: [
+      { label: 'React, TypeScript & Node.js', evidence: '6 yrs production systems' },
+      { label: 'HIPAA-Compliant API Design', evidence: 'Lead Architect at MedFlow' },
+      { label: 'PostgreSQL & Cloud Infra', evidence: 'AWS Solutions Certified' },
+    ],
+    missingQualifications: [
+      'HL7 FHIR integration experience (Recommended)',
+    ],
+  },
+];
+
+export const JOB_SEEKER_STEPS: WorkflowStep[] = [
+  {
+    stepNumber: '01',
+    title: 'Upload Your CV (PDF or DOCX)',
+    description:
+      'Upload your resume once. Our AI extracts your skills, education, licenses, and experience into a clean profile you can review and edit anytime.',
+    badge: 'Smart CV Parsing',
+  },
+  {
+    stepNumber: '02',
+    title: 'Explore Explainable Match Scores',
+    description:
+      'Receive tailored opportunity recommendations with clear match percentages showing exactly which requirements you meet—and any gaps to address.',
+    badge: 'Evidence-Based Ranking',
+  },
+  {
+    stepNumber: '03',
+    title: 'Apply & Track Every Stage',
+    description:
+      'Submit applications confidently with one click, monitor live employer review status, or withdraw an application directly from your workspace.',
+    badge: 'Full Transparency',
+  },
+];
+
+export const EMPLOYER_STEPS: WorkflowStep[] = [
+  {
+    stepNumber: '01',
+    title: 'Post & Structure Vacancies',
+    description:
+      'Enter a job description and let AI extract core qualifications, credentials, and experience rules for your team to verify before publishing.',
+    badge: 'Requirement Extraction',
+  },
+  {
+    stepNumber: '02',
+    title: 'Review Ranked Candidates',
+    description:
+      'Discover eligible applicants ranked by evidence-backed match scores, complete with CV citations, matched skills, and missing criteria.',
+    badge: 'Explainable Shortlists',
+  },
+  {
+    stepNumber: '03',
+    title: 'Decide & Manage Your Pipeline',
+    description:
+      'AI never auto-rejects or auto-hires. Recruiters retain 100% control over shortlisting, interviewing, and advancing applicants.',
+    badge: 'Human-in-the-Loop',
+  },
+];
+
+export const FEATURED_OPPORTUNITIES: Opportunity[] = [
+  {
+    id: 'opp-rn-icu',
+    title: 'Registered Nurse — Intensive Care Unit',
+    organization: 'St. Jude Metropolitan Hospital',
+    organizationCode: 'SJ',
+    location: 'Boston, MA',
+    workModel: 'On-site',
+    jobType: 'Full-time',
+    category: 'Healthcare',
+    salaryRange: '$94k – $118k / yr',
+    matchScore: 94,
+    eligibilityStatus: 'Eligible',
+    matchedCriteria: ['Active RN License', 'BSN Degree', 'ACLS / BLS', '3+ yrs ICU'],
+    missingNote: 'CCRN optional',
+    postedAgo: '2h ago',
+    accentColor: 'bg-indigo-600',
+  },
+  {
+    id: 'opp-fullstack',
+    title: 'Senior Full-Stack Software Engineer',
+    organization: 'Vanguard FinTech Labs',
+    organizationCode: 'VF',
+    location: 'New York, NY',
+    workModel: 'Hybrid',
+    jobType: 'Full-time',
+    category: 'Engineering',
+    salaryRange: '$155k – $185k / yr',
+    matchScore: 91,
+    eligibilityStatus: 'Eligible',
+    matchedCriteria: ['TypeScript & React', 'Distributed APIs', 'PostgreSQL', 'CI/CD'],
+    postedAgo: '5h ago',
+    accentColor: 'bg-blue-600',
+  },
+  {
+    id: 'opp-clinical-data',
+    title: 'Clinical Data & Applied AI Analyst',
+    organization: 'BioCore Diagnostics',
+    organizationCode: 'BC',
+    location: 'San Diego, CA',
+    workModel: 'Hybrid',
+    jobType: 'Full-time',
+    category: 'Data & AI',
+    salaryRange: '$120k – $145k / yr',
+    matchScore: 88,
+    eligibilityStatus: 'Strong Fit',
+    matchedCriteria: ['Python & SQL', 'EHR Data Modeling', 'Statistical NLP'],
+    missingNote: 'FHIR schema preferred',
+    postedAgo: '1d ago',
+    accentColor: 'bg-violet-600',
+  },
+  {
+    id: 'opp-cloud-devops',
+    title: 'Cloud Platform & Security Engineer',
+    organization: 'Aegis Cloud Infrastructure',
+    organizationCode: 'AC',
+    location: 'Austin, TX',
+    workModel: 'Remote',
+    jobType: 'Full-time',
+    category: 'Engineering',
+    salaryRange: '$145k – $172k / yr',
+    matchScore: 86,
+    eligibilityStatus: 'Strong Fit',
+    matchedCriteria: ['Kubernetes', 'Terraform', 'SOC 2 Controls', 'AWS'],
+    postedAgo: '1d ago',
+    accentColor: 'bg-sky-600',
+  },
+  {
+    id: 'opp-product-designer',
+    title: 'Lead Product Designer — Enterprise SaaS',
+    organization: 'Meridian Workforce Suite',
+    organizationCode: 'MW',
+    location: 'Seattle, WA',
+    workModel: 'Remote',
+    jobType: 'Contract',
+    category: 'Product & Finance',
+    salaryRange: '$85 – $105 / hr',
+    matchScore: 84,
+    eligibilityStatus: 'Strong Fit',
+    matchedCriteria: ['Design Systems', 'B2B Workflows', 'Accessibility WCAG'],
+    postedAgo: '2d ago',
+    accentColor: 'bg-indigo-700',
+  },
+  {
+    id: 'opp-risk-analyst',
+    title: 'Quantitative Risk & Compliance Associate',
+    organization: 'Clearwater Capital Group',
+    organizationCode: 'CC',
+    location: 'Chicago, IL',
+    workModel: 'Hybrid',
+    jobType: 'Full-time',
+    category: 'Product & Finance',
+    salaryRange: '$112k – $136k / yr',
+    matchScore: 82,
+    eligibilityStatus: 'Strong Fit',
+    matchedCriteria: ['Risk Modeling', 'Audit Governance', 'Python / R'],
+    missingNote: 'CFA Level II preferred',
+    postedAgo: '3d ago',
+    accentColor: 'bg-slate-800',
+  },
+];
+
+export const EMPLOYER_PIPELINE_PREVIEW: CandidatePipelineItem[] = [
+  {
+    id: 'cand-1',
+    name: 'Sarah Jenkins',
+    credentials: 'BSN, RN • 4.5 yrs ICU',
+    roleApplied: 'Registered Nurse — ICU',
+    matchScore: 94,
+    stage: 'Interview',
+    matchedEvidence: ['Active RN License', 'BSN Verified', 'ACLS Certified'],
+    missingFlag: 'CCRN Optional',
+  },
+  {
+    id: 'cand-2',
+    name: 'Marcus Alvarez',
+    credentials: 'BSN, RN • 3 yrs Emergency',
+    roleApplied: 'Registered Nurse — ICU',
+    matchScore: 87,
+    stage: 'Shortlisted',
+    matchedEvidence: ['Active RN License', 'Trauma & Acute Care', 'BLS Current'],
+    missingFlag: '1 yr ICU transfer note',
+  },
+  {
+    id: 'cand-3',
+    name: 'Priya Nair',
+    credentials: 'ADN, RN • 2 yrs Step-Down',
+    roleApplied: 'Registered Nurse — ICU',
+    matchScore: 79,
+    stage: 'Under Review',
+    matchedEvidence: ['Active RN License', 'Telemetry Experience'],
+    missingFlag: 'BSN in progress',
+  },
+];
