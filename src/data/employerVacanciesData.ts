@@ -7,7 +7,7 @@ export const EMPLOYER_VACANCIES_STORAGE_KEY =
 export const SHARED_JOB_LISTINGS_STORAGE_KEY =
   'talentbridge_shared_job_listings_v1';
 
-export const loadStoredEmployerVacancies = (userId?: string): EmployerVacancyItem[] => {
+export const loadStoredEmployerVacancies = (userId?: string | number): EmployerVacancyItem[] => {
   try {
     const key = getUserScopedStorageKey(EMPLOYER_VACANCIES_STORAGE_KEY, userId);
     if (!key) return [];
@@ -25,7 +25,7 @@ export const loadStoredEmployerVacancies = (userId?: string): EmployerVacancyIte
 
 export const saveStoredEmployerVacancies = (
   vacancies: EmployerVacancyItem[],
-  userId?: string
+  userId?: string | number
 ) => {
   try {
     const key = getUserScopedStorageKey(EMPLOYER_VACANCIES_STORAGE_KEY, userId);
@@ -39,7 +39,7 @@ export const saveStoredEmployerVacancies = (
   }
 };
 
-export const loadStoredJobListings = (userId?: string): RecommendedJobItem[] => {
+export const loadStoredJobListings = (userId?: string | number): RecommendedJobItem[] => {
   try {
     const key = getUserScopedStorageKey(SHARED_JOB_LISTINGS_STORAGE_KEY, userId);
     if (!key) return [];
@@ -55,7 +55,7 @@ export const loadStoredJobListings = (userId?: string): RecommendedJobItem[] => 
   return [];
 };
 
-export const saveStoredJobListings = (listings: RecommendedJobItem[], userId?: string) => {
+export const saveStoredJobListings = (listings: RecommendedJobItem[], userId?: string | number) => {
   try {
     const key = getUserScopedStorageKey(SHARED_JOB_LISTINGS_STORAGE_KEY, userId);
     if (!key) return;

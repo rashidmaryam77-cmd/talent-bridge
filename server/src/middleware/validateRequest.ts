@@ -3,7 +3,7 @@ import type { AnyZodObject } from 'zod';
 import { ZodError } from 'zod';
 
 export const validateRequest =
-  (schema: AnyZodObject, { useParsedValues = false } = {}) =>
+  (schema: AnyZodObject, { useParsedValues = true } = {}) =>
   (req: Request, res: Response, next: NextFunction): void => {
     try {
       const parsed = schema.parse({

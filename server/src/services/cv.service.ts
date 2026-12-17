@@ -21,7 +21,22 @@ import {
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
-const CV_UPLOAD_DIR = path.resolve(__dirname, '../../uploads/cvs');
+const SERVER_ROOT = path.resolve(__dirname, '../..');
+const LEGACY_CV_UPLOAD_DIR = path.join(SERVER_ROOT, 'uploads/cvs');
+// An absolute persistent-volume path can be configured without changing local defaults.
+const CV_UPLOAD_DIR = env.CV_UPLOAD_DIR
+  ? path.resolve(SERVER_ROOT, env.CV_UPLOAD_DIR)
+  : LEGACY_CV_UPLOAD_DIR;
+
+const resolveStoredCvPath = (storedPath: string): string | null => {
+  const target = path.resolve(SERVER_ROOT, storedPath);
+  const allowed = [CV_UPLOAD_DIR, LEGACY_CV_UPLOAD_DIR].some((root) => {
+    const relative = path.relative(root, target);
+    return relative !== '' && relative !== '..' &&
+      !relative.startsWith('..' + path.sep) && !path.isAbsolute(relative);
+  });
+  return allowed ? target : null;
+};
 
 const geminiCvSchema = z.object({
   personal: z.object({
@@ -394,7 +409,7 @@ export async function uploadAndExtractCvForUser(
       const absoluteTarget = path.join(CV_UPLOAD_DIR, `profile-${profileId}-${randomUUID()}-${safeName}`);
       await fs.writeFile(absoluteTarget, fileBuffer, { flag: 'wx' });
       writtenFile = absoluteTarget;
-      storedPath = path.relative(path.resolve(__dirname, '../..'), absoluteTarget);
+      storedPath = env.CV_UPLOAD_DIR ? absoluteTarget : path.relative(SERVER_ROOT, absoluteTarget);
       extractedText = input.fileFormat === 'DOCX'
         ? extractTextFromDocxBuffer(fileBuffer)
         : extractTextFromPdfBuffer(fileBuffer);
@@ -597,9 +612,8 @@ export async function getCvFileForUser(userId: number): Promise<{
   if (doc.file_path.startsWith('sample://') || doc.file_path.startsWith('confirmed://')) {
     throw new AppError('No downloadable binary file is stored for this sample CV.', 404);
   }
-  const serverRoot = path.resolve(__dirname, '../..');
-  const resolvedPath = path.resolve(serverRoot, doc.file_path);
-  if (!resolvedPath.startsWith(CV_UPLOAD_DIR + path.sep)) {
+  const resolvedPath = resolveStoredCvPath(doc.file_path);
+  if (!resolvedPath) {
     throw new AppError('Stored CV path is invalid.', 400);
   }
   let buffer: Buffer;
@@ -640,9 +654,8 @@ export async function deleteCvForUser(userId: number): Promise<void> {
   });
 
   if (!existing.file_path.startsWith('sample://') && !existing.file_path.startsWith('confirmed://')) {
-    const serverRoot = path.resolve(__dirname, '../..');
-    const resolvedPath = path.resolve(serverRoot, existing.file_path);
-    if (resolvedPath.startsWith(CV_UPLOAD_DIR + path.sep)) {
+    const resolvedPath = resolveStoredCvPath(existing.file_path);
+    if (resolvedPath) {
       await fs.unlink(resolvedPath).catch(() => undefined);
     }
   }

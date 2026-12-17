@@ -13,3 +13,5 @@
 **/*.tsbuildinfo
 **/*.log
 database/backups
+# Runtime CV uploads must never enter source control or deployment images.
+server/uploads/

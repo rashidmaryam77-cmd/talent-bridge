@@ -7,7 +7,6 @@ import {
   Calendar,
   CalendarCheck2,
   CheckCircle2,
-  Clock,
   GitBranch,
   MapPin,
   PlusCircle,

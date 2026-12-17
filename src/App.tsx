@@ -17,6 +17,7 @@ import {
   ShieldCheck,
   Sparkles,
 } from 'lucide-react';
+
 import { Navbar } from './components/Navbar';
 import { HeroSection } from './components/HeroSection';
 import { BenefitsSection } from './components/BenefitsSection';
@@ -26,6 +27,7 @@ import { EmployersSection } from './components/EmployersSection';
 import { Footer } from './components/Footer';
 import { PlaceholderModal } from './components/PlaceholderModal';
 import { BrandLogo } from './components/BrandLogo';
+
 import { RegistrationPage } from './pages/RegistrationPage';
 import { LoginPage } from './pages/LoginPage';
 import { JobSeekerDashboard } from './pages/JobSeekerDashboard';
@@ -35,37 +37,51 @@ import { RecommendedJobsPage } from './pages/RecommendedJobsPage';
 import { EmployerDashboard } from './pages/EmployerDashboard';
 import { CreateVacancyPage } from './pages/CreateVacancyPage';
 import { AdminDashboard } from './pages/AdminDashboard';
+
 import {
   loadStoredEmployerVacancies,
+  loadStoredJobListings,
   saveStoredEmployerVacancies,
   saveStoredJobListings,
 } from './data/employerVacanciesData';
+
 import {
+  loadStoredSavedJobIds,
   saveStoredSavedJobIds,
 } from './data/jobListingsData';
+
 import {
   INITIAL_JOB_SEEKER_PROFILE,
+  loadStoredCvSummary,
+  loadStoredSeekerProfile,
   saveStoredCvSummary,
   saveStoredSeekerProfile,
 } from './data/jobSeekerProfileData';
+
 import {
+  loadStoredSharedApplications,
   saveStoredSharedApplications,
   SHARED_RECRUITMENT_STATUSES,
   SharedApplicationRecord,
   SharedRecruitmentStatus,
 } from './data/sharedApplicationsData';
+
 import { AuthenticatedUser, UserRole } from './types/auth';
+
 import {
   applyToVacancyApi,
   fetchMyApplications,
   withdrawApplicationApi,
 } from './services/applicationsService';
+
 import { SESSION_EXPIRED_EVENT } from './services/api';
+
 import {
   changePasswordApi,
   fetchCurrentUser,
   logoutUser,
 } from './services/authService';
+
 import {
   createAdminFieldApi,
   createAdminUserApi,
@@ -78,7 +94,13 @@ import {
   updateAdminUserRoleApi,
   updateAdminUserStatusApi,
 } from './services/adminService';
-import { confirmCvProfile, deleteCvApi, fetchSavedCv } from './services/cvService';
+
+import {
+  confirmCvProfile,
+  deleteCvApi,
+  fetchSavedCv,
+} from './services/cvService';
+
 import {
   createEmployerVacancyApi,
   EmployerApplicationDetailsResponse,
@@ -92,13 +114,19 @@ import {
   updateEmployerVacancyStatusApi,
   UpdateOrganizationPayload,
 } from './services/employerService';
-import { fetchSeekerJobs, toggleSaveJobApi } from './services/jobsService';
+
+import {
+  fetchSeekerJobs,
+  toggleSaveJobApi,
+} from './services/jobsService';
+
 import {
   deleteMyProfile,
   fetchMyProfile,
   updateMyDiscoverability,
   updateMyProfile,
 } from './services/profileService';
+
 import {
   AdminAccountStatus,
   AdminCreateUserInput,
@@ -110,6 +138,7 @@ import {
   AdminUserIdentityInput,
   AdminUserItem,
 } from './types/admin';
+
 import {
   EmployerCandidateItem,
   EmployerDestinationRoute,
@@ -119,6 +148,7 @@ import {
   EmployerVacancyStatus,
   ScheduledInterviewResult,
 } from './types/employer';
+
 import {
   JobSeekerProfile,
   RecommendedJobItem,
@@ -126,6 +156,7 @@ import {
   SeekerNavigationContext,
   UploadedCvSummary,
 } from './types/jobSeeker';
+
 import { PlaceholderAction } from './types/landing';
 
 type DashboardScreenRoute =

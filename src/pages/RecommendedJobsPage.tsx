@@ -156,7 +156,7 @@ export const RecommendedJobsPage: React.FC<RecommendedJobsPageProps> = ({
   onLogout,
 }) => {
   const [filters, setFilters] = useState<JobSearchFilters>(() => {
-    const stored = loadStoredJobFilters();
+    const stored = loadStoredJobFilters(user.userId);
     if (initialSearchQuery && initialSearchQuery.trim()) {
       return {
         ...stored,
@@ -188,8 +188,8 @@ export const RecommendedJobsPage: React.FC<RecommendedJobsPageProps> = ({
 
   // Persist selected filters across prototype session navigation
   useEffect(() => {
-    saveStoredJobFilters(filters);
-  }, [filters]);
+    saveStoredJobFilters(filters, user.userId);
+  }, [filters, user.userId]);
 
   // Close match explanation modal on Escape
   useEffect(() => {
