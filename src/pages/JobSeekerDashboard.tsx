@@ -165,6 +165,13 @@ export const JobSeekerDashboard: React.FC<JobSeekerDashboardProps> = ({
   const matchOverviewStats = useMemo(
     () => ({
       recommendedJobsCount: jobListings.length,
+      highMatchCount: jobListings.filter((job) => job.matchScore > 84).length,
+      interviewCount: applications.filter(
+        (application) => application.status === 'Interview Scheduled'
+      ).length,
+      skillsMatchingPercentage: jobListings.length
+        ? Math.round((jobListings.filter((job) => job.matchScore >= 70).length / jobListings.length) * 100)
+        : 0,
       skillsMatchingCount: jobListings.filter((j) => j.matchScore >= 70).length,
       applicationsSubmittedCount: applications.length,
       applicationsUnderReviewCount: applications.filter(
@@ -401,7 +408,7 @@ export const JobSeekerDashboard: React.FC<JobSeekerDashboardProps> = ({
               {matchOverviewStats.recommendedJobsCount}
             </p>
             <p className="mt-1.5 text-xs font-medium text-indigo-600">
-              3 top matches above 84% fit
+              {matchOverviewStats.highMatchCount} matches above 84% fit
             </p>
           </button>
 
@@ -423,10 +430,13 @@ export const JobSeekerDashboard: React.FC<JobSeekerDashboardProps> = ({
             </p>
             <div className="mt-2 flex items-center gap-2">
               <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-slate-100">
-                <div className="h-full w-3/4 rounded-full bg-blue-600" />
+                <div
+                  className="h-full rounded-full bg-blue-600"
+                  style={{ width: `${matchOverviewStats.skillsMatchingPercentage}%` }}
+                />
               </div>
               <span className="font-mono text-[11px] font-semibold text-slate-600">
-                75%
+                {matchOverviewStats.skillsMatchingPercentage}%
               </span>
             </div>
           </button>
@@ -448,7 +458,7 @@ export const JobSeekerDashboard: React.FC<JobSeekerDashboardProps> = ({
               {matchOverviewStats.applicationsSubmittedCount}
             </p>
             <p className="mt-1.5 text-xs text-slate-500">
-              1 interview scheduled
+              {matchOverviewStats.interviewCount} interviews scheduled
             </p>
           </button>
 

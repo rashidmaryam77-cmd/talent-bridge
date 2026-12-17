@@ -53,7 +53,7 @@ export interface SharedApplicationRecord {
 export const SHARED_APPLICATIONS_STORAGE_KEY =
   'talentbridge_shared_applications_v1';
 
-export const loadStoredSharedApplications = (userId?: string): SharedApplicationRecord[] => {
+export const loadStoredSharedApplications = (userId?: string | number): SharedApplicationRecord[] => {
   try {
     const key = getUserScopedStorageKey(SHARED_APPLICATIONS_STORAGE_KEY, userId);
     if (!key) return [];
@@ -71,7 +71,7 @@ export const loadStoredSharedApplications = (userId?: string): SharedApplication
 
 export const saveStoredSharedApplications = (
   apps: SharedApplicationRecord[],
-  userId?: string
+  userId?: string | number
 ) => {
   try {
     const key = getUserScopedStorageKey(SHARED_APPLICATIONS_STORAGE_KEY, userId);

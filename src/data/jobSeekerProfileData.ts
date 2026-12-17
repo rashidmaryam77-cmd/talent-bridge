@@ -1,7 +1,6 @@
 import {
   JobSeekerProfile,
   ProfileCompletenessResult,
-  SeekerNotification,
   UploadedCvSummary,
 } from '../types/jobSeeker.js';
 import { getUserScopedStorageKey } from './userScopedStorage.js';
@@ -149,7 +148,7 @@ export const calculateProfileCompleteness = (
   };
 };
 
-export const loadStoredSeekerProfile = (userId?: string): JobSeekerProfile => {
+export const loadStoredSeekerProfile = (userId?: string | number): JobSeekerProfile => {
   try {
     const key = getUserScopedStorageKey(SEEKER_PROFILE_STORAGE_KEY, userId);
     if (!key) return INITIAL_JOB_SEEKER_PROFILE;
@@ -166,7 +165,7 @@ export const loadStoredSeekerProfile = (userId?: string): JobSeekerProfile => {
       Array.isArray(parsed.certifications) &&
       parsed.preferences
     ) {
-      return parsed;
+      return { ...parsed, isDiscoverable: parsed.isDiscoverable === true };
     }
   } catch {
     // Ignore storage read errors
@@ -174,7 +173,7 @@ export const loadStoredSeekerProfile = (userId?: string): JobSeekerProfile => {
   return INITIAL_JOB_SEEKER_PROFILE;
 };
 
-export const saveStoredSeekerProfile = (profile: JobSeekerProfile, userId?: string) => {
+export const saveStoredSeekerProfile = (profile: JobSeekerProfile, userId?: string | number) => {
   try {
     const key = getUserScopedStorageKey(SEEKER_PROFILE_STORAGE_KEY, userId);
     if (!key) return;
@@ -187,7 +186,7 @@ export const saveStoredSeekerProfile = (profile: JobSeekerProfile, userId?: stri
   }
 };
 
-export const loadStoredCvSummary = (userId?: string): UploadedCvSummary | null => {
+export const loadStoredCvSummary = (userId?: string | number): UploadedCvSummary | null => {
   try {
     const key = getUserScopedStorageKey(SEEKER_CV_STORAGE_KEY, userId);
     if (!key) return null;
@@ -203,7 +202,7 @@ export const loadStoredCvSummary = (userId?: string): UploadedCvSummary | null =
   return null;
 };
 
-export const saveStoredCvSummary = (summary: UploadedCvSummary | null, userId?: string) => {
+export const saveStoredCvSummary = (summary: UploadedCvSummary | null, userId?: string | number) => {
   try {
     const key = getUserScopedStorageKey(SEEKER_CV_STORAGE_KEY, userId);
     if (!key) return;

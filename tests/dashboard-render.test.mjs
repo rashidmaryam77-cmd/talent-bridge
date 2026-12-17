@@ -1,0 +1,28 @@
+import assert from 'node:assert/strict';
+import { build } from 'esbuild';
+import { mkdtempSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
+import { spawnSync } from 'node:child_process';
+const code = `
+import React from 'react';
+import {renderToStaticMarkup} from 'react-dom/server';
+import assert from 'node:assert/strict';
+import {JobSeekerDashboard} from './src/pages/JobSeekerDashboard';
+import {EmployerDashboard} from './src/pages/EmployerDashboard';
+import {AdminDashboard} from './src/pages/AdminDashboard';
+import {INITIAL_JOB_SEEKER_PROFILE} from './src/data/jobSeekerProfileData';
+const user={id:'user-1',userId:1,fullName:'Synthetic QA',email:'qa@example.invalid',role:'JOB_SEEKER',roleLabel:'Job Seeker',organizationOrField:'QA',targetRoute:'#/dashboard/job-seeker'};
+const noop=()=>{};
+const seeker=(applications=[])=>renderToStaticMarkup(<JobSeekerDashboard user={user} profile={INITIAL_JOB_SEEKER_PROFILE} jobListings={[]} applications={applications} savedJobIds={[]} onNavigate={noop} onNavigateToLanding={noop} onLogout={noop} onToggleSaveJob={noop}/>);
+const empty=seeker();assert.match(empty,/0(?:<!-- -->)? interviews scheduled/);assert.match(empty,/0(?:<!-- -->)? matches above 84% fit/);assert.doesNotMatch(empty,/1 interview scheduled|3 top matches above 84% fit|75%/);
+const application={id:'app-1',jobId:'vac-1',vacancyTitle:'QA role',organization:'QA org',location:'QA',candidateName:'Synthetic QA',candidateEmail:user.email,appliedDate:'Dec 17, 2026',matchScore:90,status:'Withdrawn'};
+assert.match(seeker([application]),/0(?:<!-- -->)? interviews scheduled/);
+assert.match(seeker([{...application,status:'Interview Scheduled'}]),/1(?:<!-- -->)? interviews scheduled/);
+const employer=renderToStaticMarkup(<EmployerDashboard user={{...user,role:'EMPLOYER'}} vacancies={[]} candidates={[]} applications={[]} onNavigate={noop} onNavigateToLanding={noop} onLogout={noop}/>);assert.match(employer,/Recruitment Overview/);
+const admin=renderToStaticMarkup(<AdminDashboard user={{...user,role:'ADMIN'}} stats={null} users={[]} organizations={[]} fields={[]} auditLogs={[]} onRefresh={noop} onNavigateToLanding={noop} onLogout={noop}/>);assert.match(admin,/Administrator Governance/);
+console.log('PASS all three dashboard initial renders, empty/withdrawn/scheduled interview counts, and empty recommendation statistics');
+`;
+const result=await build({stdin:{contents:code,resolveDir:process.cwd(),loader:'tsx'},bundle:true,platform:'node',format:'cjs',write:false,define:{'import.meta.env':'{}'},logLevel:'silent'});
+const file=join(mkdtempSync(join(tmpdir(),'talentbridge-render-')),'render.cjs');writeFileSync(file,result.outputFiles[0].contents);
+const run=spawnSync(process.execPath,[file],{encoding:'utf8',windowsHide:true});assert.equal(run.status,0,run.stderr);console.log(run.stdout.trim());

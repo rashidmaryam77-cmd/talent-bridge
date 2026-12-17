@@ -2,7 +2,6 @@ import {
   JobEmploymentType,
   JobExperienceLevel,
   JobSearchFilters,
-  RecommendedJobItem,
 } from '../types/jobSeeker.js';
 import { getUserScopedStorageKey } from './userScopedStorage.js';
 
@@ -35,7 +34,7 @@ export const EXPERIENCE_LEVEL_OPTIONS: JobExperienceLevel[] = [
   'Senior Level (5+ yrs)',
 ];
 
-export const loadStoredSavedJobIds = (userId?: string): string[] => {
+export const loadStoredSavedJobIds = (userId?: string | number): string[] => {
   try {
     const key = getUserScopedStorageKey(SAVED_JOBS_STORAGE_KEY, userId);
     if (!key) return [];
@@ -51,7 +50,7 @@ export const loadStoredSavedJobIds = (userId?: string): string[] => {
   return [];
 };
 
-export const saveStoredSavedJobIds = (ids: string[], userId?: string) => {
+export const saveStoredSavedJobIds = (ids: string[], userId?: string | number) => {
   try {
     const key = getUserScopedStorageKey(SAVED_JOBS_STORAGE_KEY, userId);
     if (!key) return;
@@ -61,9 +60,11 @@ export const saveStoredSavedJobIds = (ids: string[], userId?: string) => {
   }
 };
 
-export const loadStoredJobFilters = (): JobSearchFilters => {
+export const loadStoredJobFilters = (userId?: string | number): JobSearchFilters => {
   try {
-    const raw = window.sessionStorage.getItem(JOB_FILTERS_STORAGE_KEY);
+    const key = getUserScopedStorageKey(JOB_FILTERS_STORAGE_KEY, userId);
+    if (!key) return DEFAULT_JOB_SEARCH_FILTERS;
+    const raw = window.sessionStorage.getItem(key);
     if (!raw) return DEFAULT_JOB_SEARCH_FILTERS;
     const parsed = JSON.parse(raw) as Partial<JobSearchFilters>;
     return {
@@ -77,10 +78,12 @@ export const loadStoredJobFilters = (): JobSearchFilters => {
   return DEFAULT_JOB_SEARCH_FILTERS;
 };
 
-export const saveStoredJobFilters = (filters: JobSearchFilters) => {
+export const saveStoredJobFilters = (filters: JobSearchFilters, userId?: string | number) => {
   try {
+    const key = getUserScopedStorageKey(JOB_FILTERS_STORAGE_KEY, userId);
+    if (!key) return;
     window.sessionStorage.setItem(
-      JOB_FILTERS_STORAGE_KEY,
+      key,
       JSON.stringify(filters)
     );
   } catch {

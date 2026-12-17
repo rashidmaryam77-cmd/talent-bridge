@@ -10,7 +10,6 @@ import {
   Calendar,
   Check,
   CheckCircle2,
-  ClipboardList,
   Edit3,
   FileCheck2,
   GraduationCap,

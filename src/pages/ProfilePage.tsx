@@ -69,6 +69,7 @@ const PHONE_REGEX = /^[+\d][\d\s\-()]{6,22}$/;
 const YEAR_REGEX = /^(19\d{2}|20\d{2})$/;
 
 const cloneProfile = (source: JobSeekerProfile): JobSeekerProfile => ({
+  isDiscoverable: source.isDiscoverable === true,
   personal: { ...source.personal },
   professional: { ...source.professional },
   education: source.education.map((entry) => ({ ...entry })),
@@ -366,6 +367,7 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
     setIsSaving(true);
 
     const sanitized: JobSeekerProfile = {
+      isDiscoverable: profile.isDiscoverable === true,
       personal: {
         ...draft.personal,
         fullName: draft.personal.fullName.trim(),

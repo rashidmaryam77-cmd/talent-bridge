@@ -772,6 +772,7 @@ export const CVUploadPage: React.FC<CVUploadPageProps> = ({
     setConfirmError(null);
 
     const mergedProfile: JobSeekerProfile = {
+      isDiscoverable: profile.isDiscoverable === true,
       personal: {
         ...profile.personal,
         fullName: reviewData.personal.fullName.trim(),
