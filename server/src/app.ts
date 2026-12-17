@@ -1,3 +1,5 @@
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import cookieParser from 'cookie-parser';
 import cors from 'cors';
 import express from 'express';
@@ -10,7 +12,9 @@ import { AppError } from './utils/appError.js';
 
 export const createApp = () => {
   const app = express();
-
+if (env.NODE_ENV === 'production') {
+  app.set('trust proxy', 1);
+}
   app.use(helmet());
   app.use(
     cors({
@@ -33,8 +37,22 @@ export const createApp = () => {
 
   app.use('/api', apiRoutes);
 
-  app.use(notFoundHandler);
-  app.use(errorHandler);
+app.use('/api', notFoundHandler);
+
+if (env.NODE_ENV === 'production') {
+  const frontendPath = fileURLToPath(
+    new URL('../../dist/', import.meta.url)
+  );
+
+  app.use(express.static(frontendPath));
+
+  app.get('*', (_req, res) => {
+    res.sendFile(path.join(frontendPath, 'index.html'));
+  });
+}
+
+app.use(notFoundHandler);
+app.use(errorHandler);
 
   return app;
 };
