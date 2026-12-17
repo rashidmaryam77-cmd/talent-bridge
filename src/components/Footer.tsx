@@ -3,7 +3,7 @@ import { Mail, MapPin, ShieldCheck } from 'lucide-react';
 import { BrandLogo } from './BrandLogo';
 
 interface FooterProps {
-  onNavigatePortal: (role: 'job_seeker' | 'employer' | 'admin') => void;
+  onNavigatePortal: (role: 'JOB_SEEKER' | 'EMPLOYER' | 'ADMIN') => void;
 }
 
 export const Footer: React.FC<FooterProps> = ({ onNavigatePortal }) => {
@@ -81,7 +81,7 @@ export const Footer: React.FC<FooterProps> = ({ onNavigatePortal }) => {
               <li>
                 <button
                   type="button"
-                  onClick={() => onNavigatePortal('job_seeker')}
+                  onClick={() => onNavigatePortal('JOB_SEEKER')}
                   className="text-left text-slate-400 transition-colors hover:text-white"
                 >
                   Job Seeker Workspace
@@ -90,7 +90,7 @@ export const Footer: React.FC<FooterProps> = ({ onNavigatePortal }) => {
               <li>
                 <button
                   type="button"
-                  onClick={() => onNavigatePortal('employer')}
+                  onClick={() => onNavigatePortal('EMPLOYER')}
                   className="text-left text-slate-400 transition-colors hover:text-white"
                 >
                   Employer &amp; Recruiter Suite
@@ -99,7 +99,7 @@ export const Footer: React.FC<FooterProps> = ({ onNavigatePortal }) => {
               <li>
                 <button
                   type="button"
-                  onClick={() => onNavigatePortal('admin')}
+                  onClick={() => onNavigatePortal('ADMIN')}
                   className="text-left text-slate-400 transition-colors hover:text-white"
                 >
                   Human Governance &amp; Audit

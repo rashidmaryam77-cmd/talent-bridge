@@ -19,9 +19,11 @@ import {
   UserCheck,
 } from 'lucide-react';
 import { BrandLogo } from '../components/BrandLogo';
-import { registerPrototypeAccount } from '../data/mockUsersData';
+import { ApiError } from '../services/api';
+import { registerUser } from '../services/authService';
+import { useProfessionalFields } from '../services/professionalFieldsService';
 
-type AccountRole = 'job_seeker' | 'employer';
+type AccountRole = 'JOB_SEEKER' | 'EMPLOYER';
 
 interface JobSeekerDetails {
   professionalField: string;
@@ -59,16 +61,6 @@ const STEPS = [
   { id: 2, label: 'Basic Info' },
   { id: 3, label: 'Role Details' },
   { id: 4, label: 'Review & Create' },
-];
-
-const PROFESSIONAL_FIELDS = [
-  'Healthcare & Nursing',
-  'Software & Technology',
-  'Engineering',
-  'Data & AI',
-  'Business & Finance',
-  'Education & Academia',
-  'Other',
 ];
 
 const EXPERIENCE_RANGES = [
@@ -115,6 +107,7 @@ export const RegistrationPage: React.FC<RegistrationPageProps> = ({
   onBackToHome,
   onNavigateToLogin,
 }) => {
+  const fieldCatalog = useProfessionalFields();
   const [currentStep, setCurrentStep] = useState<number>(1);
   const [formData, setFormData] =
     useState<RegistrationFormState>(INITIAL_FORM_STATE);
@@ -174,7 +167,7 @@ export const RegistrationPage: React.FC<RegistrationPageProps> = ({
     }
 
     if (step === 3) {
-      if (formData.role === 'job_seeker') {
+      if (formData.role === 'JOB_SEEKER') {
         if (!formData.jobSeeker.professionalField) {
           nextErrors.professionalField = 'Please select your professional field.';
         }
@@ -188,7 +181,7 @@ export const RegistrationPage: React.FC<RegistrationPageProps> = ({
         if (!formData.jobSeeker.location.trim()) {
           nextErrors.location = 'Please enter your current city or region.';
         }
-      } else if (formData.role === 'employer') {
+      } else if (formData.role === 'EMPLOYER') {
         if (!formData.employer.organizationName.trim()) {
           nextErrors.organizationName = 'Organization name is required.';
         }
@@ -235,9 +228,11 @@ export const RegistrationPage: React.FC<RegistrationPageProps> = ({
     clearFieldError('role');
   };
 
-  const handleCreateAccount = (e: React.FormEvent) => {
+  const handleCreateAccount = async (e: React.FormEvent) => {
     e.preventDefault();
-    // Validate steps 1-3 defensively before simulated submission
+    if (isSubmitting) return;
+
+    // Validate steps 1-3 defensively before submission
     for (const step of [1, 2, 3]) {
       const stepErrors = validateStep(step);
       if (Object.keys(stepErrors).length > 0) {
@@ -247,33 +242,54 @@ export const RegistrationPage: React.FC<RegistrationPageProps> = ({
       }
     }
 
+    if (!formData.role) return;
+
+    setErrors({});
     setIsSubmitting(true);
-    window.setTimeout(() => {
-      const isSeeker = formData.role === 'job_seeker';
-      registerPrototypeAccount({
-        id: `reg-${Date.now().toString(36)}`,
+
+    try {
+      const isSeeker = formData.role === 'JOB_SEEKER';
+      await registerUser({
+        role: formData.role,
         fullName: formData.fullName.trim(),
         email: formData.email.trim(),
         password: formData.password,
-        role: isSeeker ? 'job_seeker' : 'employer',
-        roleLabel: isSeeker ? 'Job Seeker' : 'Employer',
-        organizationOrField: isSeeker
-          ? `${formData.jobSeeker.currentTitle.trim()} • ${formData.jobSeeker.location.trim()}`
-          : `${formData.employer.organizationName.trim()} • ${formData.employer.recruiterTitle.trim()}`,
-        targetDashboardFile: isSeeker
-          ? 'JobSeekerDashboard.tsx'
-          : 'EmployerDashboard.tsx',
-        targetRoute: isSeeker
-          ? '#/dashboard/job-seeker'
-          : '#/dashboard/employer',
-        description: isSeeker
-          ? 'Registered Job Seeker prototype account'
-          : 'Registered Employer prototype account',
+        confirmPassword: formData.confirmPassword,
+        jobSeeker: isSeeker
+          ? {
+              professionalField: formData.jobSeeker.professionalField.trim(),
+              currentTitle: formData.jobSeeker.currentTitle.trim(),
+              yearsOfExperience: formData.jobSeeker.yearsOfExperience.trim(),
+              location: formData.jobSeeker.location.trim(),
+            }
+          : undefined,
+        employer: !isSeeker
+          ? {
+              organizationName: formData.employer.organizationName.trim(),
+              organizationType: formData.employer.organizationType.trim(),
+              organizationLocation:
+                formData.employer.organizationLocation.trim(),
+              recruiterTitle: formData.employer.recruiterTitle.trim(),
+            }
+          : undefined,
       });
+
       setIsSubmitting(false);
       setIsSubmitted(true);
       window.scrollTo({ top: 0, behavior: 'smooth' });
-    }, 550);
+    } catch (err) {
+      setIsSubmitting(false);
+      if (err instanceof ApiError && err.status === 409) {
+        setErrors({ email: err.message, form: err.message });
+        setCurrentStep(2);
+      } else if (err instanceof ApiError) {
+        setErrors({ form: err.message });
+      } else {
+        setErrors({
+          form: 'Unable to create your account right now. Please try again.',
+        });
+      }
+    }
   };
 
   const handleResetDemo = () => {
@@ -334,7 +350,7 @@ export const RegistrationPage: React.FC<RegistrationPageProps> = ({
       {/* Main Content */}
       <main className="relative z-10 mx-auto flex w-full max-w-3xl flex-1 flex-col justify-center px-4 py-10 sm:px-6 sm:py-14">
         {isSubmitted ? (
-          /* Simulated Success State */
+          /* Account registration success state */
           <section
             aria-live="polite"
             className="rounded-3xl border border-slate-200/90 bg-white p-8 text-center shadow-elevated sm:p-10"
@@ -345,9 +361,9 @@ export const RegistrationPage: React.FC<RegistrationPageProps> = ({
 
             <div className="mt-5 inline-flex items-center gap-1.5 rounded-full bg-indigo-50 px-3 py-1 text-xs font-semibold text-indigo-700">
               <Sparkles className="h-3.5 w-3.5" />
-              {formData.role === 'job_seeker'
-                ? 'Job Seeker Account Created (Prototype)'
-                : 'Employer Account Created (Prototype)'}
+              {formData.role === 'JOB_SEEKER'
+                ? 'Job Seeker Account Created'
+                : 'Employer Account Created'}
             </div>
 
             <h1 className="mt-4 font-display text-2xl font-extrabold tracking-tight text-slate-900 sm:text-3xl">
@@ -355,10 +371,10 @@ export const RegistrationPage: React.FC<RegistrationPageProps> = ({
             </h1>
 
             <p className="mx-auto mt-3 max-w-lg text-sm leading-relaxed text-slate-600 sm:text-base">
-              Your simulated account for{' '}
+              Your account for{' '}
               <span className="font-semibold text-slate-800">{formData.email}</span>{' '}
               is ready.
-              {formData.role === 'job_seeker'
+              {formData.role === 'JOB_SEEKER'
                 ? ' Next, you will be able to upload your CV for AI extraction and review explainable job match scores.'
                 : ` Next, you will be able to manage ${formData.employer.organizationName}'s vacancies and review matched candidates.`}
             </p>
@@ -368,19 +384,19 @@ export const RegistrationPage: React.FC<RegistrationPageProps> = ({
               <div className="flex items-center justify-between py-1">
                 <span className="font-medium text-slate-500">Account Role</span>
                 <span className="font-semibold text-slate-900">
-                  {formData.role === 'job_seeker'
+                  {formData.role === 'JOB_SEEKER'
                     ? 'Job Seeker'
                     : 'Employer / Recruiter'}
                 </span>
               </div>
               <div className="flex items-center justify-between border-t border-slate-200/70 py-1.5">
                 <span className="font-medium text-slate-500">
-                  {formData.role === 'job_seeker'
+                  {formData.role === 'JOB_SEEKER'
                     ? 'Professional Field'
                     : 'Organization'}
                 </span>
                 <span className="font-semibold text-slate-900">
-                  {formData.role === 'job_seeker'
+                  {formData.role === 'JOB_SEEKER'
                     ? formData.jobSeeker.professionalField
                     : formData.employer.organizationName}
                 </span>
@@ -388,7 +404,7 @@ export const RegistrationPage: React.FC<RegistrationPageProps> = ({
               <div className="flex items-center justify-between border-t border-slate-200/70 py-1.5">
                 <span className="font-medium text-slate-500">Location</span>
                 <span className="font-semibold text-slate-900">
-                  {formData.role === 'job_seeker'
+                  {formData.role === 'JOB_SEEKER'
                     ? formData.jobSeeker.location
                     : formData.employer.organizationLocation}
                 </span>
@@ -527,10 +543,10 @@ export const RegistrationPage: React.FC<RegistrationPageProps> = ({
                     <button
                       type="button"
                       role="radio"
-                      aria-checked={formData.role === 'job_seeker'}
-                      onClick={() => handleRoleSelect('job_seeker')}
+                      aria-checked={formData.role === 'JOB_SEEKER'}
+                      onClick={() => handleRoleSelect('JOB_SEEKER')}
                       className={`group relative flex flex-col items-start rounded-2xl border p-5 text-left transition-all ${
-                        formData.role === 'job_seeker'
+                        formData.role === 'JOB_SEEKER'
                           ? 'border-indigo-600 bg-indigo-50/50 ring-2 ring-indigo-600/20 shadow-sm'
                           : 'border-slate-200 bg-white hover:border-indigo-300 hover:bg-slate-50/70'
                       }`}
@@ -538,7 +554,7 @@ export const RegistrationPage: React.FC<RegistrationPageProps> = ({
                       <div className="flex w-full items-center justify-between">
                         <div
                           className={`flex h-12 w-12 items-center justify-center rounded-xl transition-colors ${
-                            formData.role === 'job_seeker'
+                            formData.role === 'JOB_SEEKER'
                               ? 'bg-indigo-600 text-white'
                               : 'bg-indigo-50 text-indigo-600 group-hover:bg-indigo-100'
                           }`}
@@ -547,12 +563,12 @@ export const RegistrationPage: React.FC<RegistrationPageProps> = ({
                         </div>
                         <span
                           className={`flex h-5 w-5 items-center justify-center rounded-full border ${
-                            formData.role === 'job_seeker'
+                            formData.role === 'JOB_SEEKER'
                               ? 'border-indigo-600 bg-indigo-600 text-white'
                               : 'border-slate-300 bg-white'
                           }`}
                         >
-                          {formData.role === 'job_seeker' && (
+                          {formData.role === 'JOB_SEEKER' && (
                             <Check className="h-3.5 w-3.5" />
                           )}
                         </span>
@@ -574,10 +590,10 @@ export const RegistrationPage: React.FC<RegistrationPageProps> = ({
                     <button
                       type="button"
                       role="radio"
-                      aria-checked={formData.role === 'employer'}
-                      onClick={() => handleRoleSelect('employer')}
+                      aria-checked={formData.role === 'EMPLOYER'}
+                      onClick={() => handleRoleSelect('EMPLOYER')}
                       className={`group relative flex flex-col items-start rounded-2xl border p-5 text-left transition-all ${
-                        formData.role === 'employer'
+                        formData.role === 'EMPLOYER'
                           ? 'border-indigo-600 bg-indigo-50/50 ring-2 ring-indigo-600/20 shadow-sm'
                           : 'border-slate-200 bg-white hover:border-indigo-300 hover:bg-slate-50/70'
                       }`}
@@ -585,7 +601,7 @@ export const RegistrationPage: React.FC<RegistrationPageProps> = ({
                       <div className="flex w-full items-center justify-between">
                         <div
                           className={`flex h-12 w-12 items-center justify-center rounded-xl transition-colors ${
-                            formData.role === 'employer'
+                            formData.role === 'EMPLOYER'
                               ? 'bg-gradient-to-br from-indigo-600 to-blue-600 text-white'
                               : 'bg-blue-50 text-blue-600 group-hover:bg-blue-100'
                           }`}
@@ -594,12 +610,12 @@ export const RegistrationPage: React.FC<RegistrationPageProps> = ({
                         </div>
                         <span
                           className={`flex h-5 w-5 items-center justify-center rounded-full border ${
-                            formData.role === 'employer'
+                            formData.role === 'EMPLOYER'
                               ? 'border-indigo-600 bg-indigo-600 text-white'
                               : 'border-slate-300 bg-white'
                           }`}
                         >
-                          {formData.role === 'employer' && (
+                          {formData.role === 'EMPLOYER' && (
                             <Check className="h-3.5 w-3.5" />
                           )}
                         </span>
@@ -827,18 +843,18 @@ export const RegistrationPage: React.FC<RegistrationPageProps> = ({
                       Step 3 of 4
                     </span>
                     <h2 className="mt-1 font-display text-xl font-bold text-slate-900 sm:text-2xl">
-                      {formData.role === 'job_seeker'
+                      {formData.role === 'JOB_SEEKER'
                         ? 'Your professional profile details'
                         : 'Your organization & recruiter details'}
                     </h2>
                     <p className="mt-1 text-sm text-slate-600">
-                      {formData.role === 'job_seeker'
+                      {formData.role === 'JOB_SEEKER'
                         ? 'This helps tailor AI opportunity matching to your field and experience.'
                         : 'Tell us about your organization so candidates know who is hiring.'}
                     </p>
                   </div>
 
-                  {formData.role === 'job_seeker' ? (
+                  {formData.role === 'JOB_SEEKER' ? (
                     <div className="space-y-5">
                       <div>
                         <label
@@ -864,13 +880,14 @@ export const RegistrationPage: React.FC<RegistrationPageProps> = ({
                           aria-invalid={Boolean(errors.professionalField)}
                           className={inputBaseClass(Boolean(errors.professionalField))}
                         >
-                          <option value="">Select a professional field</option>
-                          {PROFESSIONAL_FIELDS.map((field) => (
+                          <option value="">{fieldCatalog.placeholder}</option>
+                          {fieldCatalog.names.map((field) => (
                             <option key={field} value={field}>
                               {field}
                             </option>
                           ))}
                         </select>
+                        {fieldCatalog.error && <p role="alert" className="mt-1 text-xs text-red-600">{fieldCatalog.error}</p>}
                         {errors.professionalField && (
                           <p className="mt-1.5 text-xs font-medium text-red-600">
                             {errors.professionalField}
@@ -1005,7 +1022,7 @@ export const RegistrationPage: React.FC<RegistrationPageProps> = ({
                           <input
                             id="employer-org-name"
                             type="text"
-                            placeholder="e.g., St. Jude Metropolitan Hospital"
+                            placeholder="e.g., your organization"
                             value={formData.employer.organizationName}
                             onChange={(e) => {
                               setFormData((prev) => ({
@@ -1184,7 +1201,7 @@ export const RegistrationPage: React.FC<RegistrationPageProps> = ({
                         </button>
                       </div>
                       <p className="mt-2 font-display text-sm font-bold text-slate-900">
-                        {formData.role === 'job_seeker'
+                        {formData.role === 'JOB_SEEKER'
                           ? 'Job Seeker'
                           : 'Employer / Recruiter'}
                       </p>
@@ -1231,7 +1248,7 @@ export const RegistrationPage: React.FC<RegistrationPageProps> = ({
                     <div className="rounded-2xl border border-slate-200/80 bg-slate-50/70 p-4">
                       <div className="flex items-center justify-between">
                         <h3 className="text-xs font-bold tracking-wider text-slate-500 uppercase">
-                          {formData.role === 'job_seeker'
+                          {formData.role === 'JOB_SEEKER'
                             ? 'Job Seeker Profile Details'
                             : 'Organization & Recruiter Details'}
                         </h3>
@@ -1245,7 +1262,7 @@ export const RegistrationPage: React.FC<RegistrationPageProps> = ({
                         </button>
                       </div>
 
-                      {formData.role === 'job_seeker' ? (
+                      {formData.role === 'JOB_SEEKER' ? (
                         <dl className="mt-3 grid gap-3 text-sm sm:grid-cols-2">
                           <div>
                             <dt className="text-xs text-slate-500">
@@ -1316,15 +1333,24 @@ export const RegistrationPage: React.FC<RegistrationPageProps> = ({
                       )}
                     </div>
 
-                    {/* Ethical AI & Prototype Note */}
+                    {/* Ethical AI & Security Note */}
                     <div className="flex items-start gap-2.5 rounded-xl border border-indigo-100 bg-indigo-50/60 px-4 py-3 text-xs text-indigo-900">
                       <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-indigo-600" />
                       <span>
                         TalentBridge AI uses explainable, evidence-based matching and
-                        never automatically rejects or hires candidates. Account
-                        creation is simulated in this frontend prototype.
+                        never automatically rejects or hires candidates. Your password
+                        is securely hashed and stored in the platform database.
                       </span>
                     </div>
+
+                    {errors.form && (
+                      <div
+                        role="alert"
+                        className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-medium text-red-700"
+                      >
+                        {errors.form}
+                      </div>
+                    )}
                   </div>
                 </div>
               )}

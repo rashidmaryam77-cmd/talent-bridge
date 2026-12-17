@@ -9,7 +9,7 @@ if __package__ in (None, ""):
     if str(_PROJECT_ROOT) not in sys.path:
         sys.path.insert(0, str(_PROJECT_ROOT))
 
-import backend.database.models  # noqa: F401, E402  # Register all 20 ORM models on Base.metadata.
+import backend.database.models  # noqa: F401, E402  # Register all 21 ORM models on Base.metadata.
 from backend.database.connection import DATABASE_PATH, Base, engine  # noqa: E402
 
 

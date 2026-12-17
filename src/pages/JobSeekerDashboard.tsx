@@ -54,6 +54,10 @@ const getApplicationStatusStyle = (status: ApplicationStatus): string => {
   switch (status) {
     case 'Offer Extended':
       return 'bg-emerald-100 text-emerald-800 ring-emerald-300';
+    case 'Hired':
+      return 'bg-emerald-600 text-white ring-emerald-700';
+    case 'Rejected':
+      return 'bg-rose-100 text-rose-800 ring-rose-300';
     case 'Interview Scheduled':
       return 'bg-emerald-50 text-emerald-700 ring-emerald-200/80';
     case 'Shortlisted':
@@ -62,6 +66,8 @@ const getApplicationStatusStyle = (status: ApplicationStatus): string => {
       return 'bg-blue-50 text-blue-700 ring-blue-200/80';
     case 'Submitted':
       return 'bg-slate-100 text-slate-700 ring-slate-200/80';
+    case 'Withdrawn':
+      return 'bg-rose-50 text-rose-700 ring-rose-200/80';
   }
 };
 
@@ -373,7 +379,7 @@ export const JobSeekerDashboard: React.FC<JobSeekerDashboardProps> = ({
             Match Overview
           </h2>
           <span className="text-xs text-slate-500">
-            Illustrative prototype summary
+            Matching summary
           </span>
         </div>
 
@@ -849,8 +855,8 @@ export const JobSeekerDashboard: React.FC<JobSeekerDashboardProps> = ({
           <div className="mt-5 flex items-center gap-2 rounded-xl border border-slate-200/80 bg-slate-50 px-3.5 py-2.5 text-[11px] text-slate-600">
             <ShieldCheck className="h-4 w-4 shrink-0 text-indigo-600" />
             <span>
-              Illustrative prototype profile — AI explains match scores and
-              never auto-rejects candidates.
+              Matching results use recorded profile evidence and vacancy criteria.
+              Eligibility checks remain deterministic, and recruiters make hiring decisions.
             </span>
           </div>
         </section>

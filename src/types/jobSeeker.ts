@@ -11,13 +11,17 @@ export type JobExperienceLevel =
 
 export interface MatchCriterionExplanation {
   label: string;
-  status: 'matched' | 'missing' | 'partial';
+  status: 'matched' | 'missing' | 'partial' | 'uncertain';
   evidence: string;
+  mandatory?: boolean;
 }
 
 export interface JobMatchExplanation {
-  eligibilityStatus: 'Strong Fit' | 'Eligible' | 'Partial Fit';
+  eligibilityStatus: 'Strong Fit' | 'Eligible' | 'Partial Fit' | 'Not Eligible';
+  isEligible?: boolean;
+  failedMandatoryRequirements?: string[];
   summary: string;
+  aiSummary?: string;
   criteriaBreakdown: MatchCriterionExplanation[];
 }
 
@@ -63,7 +67,19 @@ export type ApplicationStatus =
   | 'Under Review'
   | 'Shortlisted'
   | 'Interview Scheduled'
-  | 'Offer Extended';
+  | 'Offer Extended'
+  | 'Hired'
+  | 'Rejected'
+  | 'Withdrawn';
+
+export interface ApplicationInterviewItem {
+  interviewId: number;
+  roundNumber: number;
+  scheduledAt: string | null;
+  meetingLink: string | null;
+  status: string;
+  notes: string | null;
+}
 
 export interface JobApplicationItem {
   id: string;
@@ -127,6 +143,7 @@ export interface CertificationEntry {
 }
 
 export interface JobSeekerProfile {
+  isDiscoverable: boolean;
   personal: {
     fullName: string;
     email: string;

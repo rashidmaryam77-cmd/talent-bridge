@@ -1,0 +1,320 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model application_status_history {
+  history_id         Int          @id @default(autoincrement())
+  application_id     Int
+  old_status         String?
+  new_status         String
+  changed_by_user_id Int
+  changed_at         DateTime     @default(now())
+  users              users        @relation(fields: [changed_by_user_id], references: [user_id], onDelete: NoAction, onUpdate: NoAction)
+  applications       applications @relation(fields: [application_id], references: [application_id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([application_id], map: "ix_application_status_history_application_id")
+  @@index([changed_by_user_id], map: "ix_application_status_history_changed_by_user_id")
+}
+
+model applications {
+  application_id             Int                          @id @default(autoincrement())
+  profile_id                 Int
+  vacancy_id                 Int
+  match_id                   Int?
+  current_status             String
+  applied_at                 DateTime                     @default(now())
+  updated_at                 DateTime                     @default(now())
+  application_status_history application_status_history[]
+  matches                    matches?                     @relation(fields: [match_id], references: [match_id], onDelete: NoAction, onUpdate: NoAction)
+  vacancies                  vacancies                    @relation(fields: [vacancy_id], references: [vacancy_id], onDelete: NoAction, onUpdate: NoAction)
+  job_seeker_profiles        job_seeker_profiles          @relation(fields: [profile_id], references: [profile_id], onDelete: NoAction, onUpdate: NoAction)
+  interviews                 interviews[]
+
+  @@unique([profile_id, vacancy_id], map: "sqlite_autoindex_applications_1")
+  @@index([vacancy_id], map: "ix_applications_vacancy_id")
+  @@index([match_id], map: "ix_applications_match_id")
+  @@index([profile_id], map: "ix_applications_profile_id")
+}
+
+model audit_events {
+  audit_id      Int      @id @default(autoincrement())
+  actor_type    String
+  actor_user_id Int?
+  action        String
+  target_type   String
+  target_id     Int?
+  details       String?
+  created_at    DateTime @default(now())
+  users         users?   @relation(fields: [actor_user_id], references: [user_id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([actor_user_id], map: "ix_audit_events_actor_user_id")
+  @@index([created_at, audit_id], map: "ix_audit_events_created_at_audit_id")
+  @@index([target_type, target_id, created_at, audit_id], map: "ix_audit_events_target_created_at_audit_id")
+}
+
+model certifications {
+  certification_id     Int                 @id @default(autoincrement())
+  profile_id           Int
+  certification_name   String
+  issuing_organization String?
+  issue_date           String?
+  expiry_date          String?
+  job_seeker_profiles  job_seeker_profiles @relation(fields: [profile_id], references: [profile_id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([profile_id], map: "ix_certifications_profile_id")
+}
+
+model cv_documents {
+  cv_id               Int                 @id @default(autoincrement())
+  profile_id          Int                 @unique(map: "sqlite_autoindex_cv_documents_1")
+  file_name           String
+  file_path           String
+  file_type           String
+  extracted_text      String?
+  extraction_status   String
+  uploaded_at         DateTime            @default(now())
+  job_seeker_profiles job_seeker_profiles @relation(fields: [profile_id], references: [profile_id], onDelete: NoAction, onUpdate: NoAction)
+}
+
+model education {
+  education_id        Int                 @id @default(autoincrement())
+  profile_id          Int
+  institution         String
+  qualification       String?
+  field_of_study      String?
+  start_date          DateTime?
+  end_date            DateTime?
+  description         String?
+  job_seeker_profiles job_seeker_profiles @relation(fields: [profile_id], references: [profile_id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([profile_id], map: "ix_education_profile_id")
+}
+
+model experience {
+  experience_id       Int                 @id @default(autoincrement())
+  profile_id          Int
+  job_title           String
+  company_name        String?
+  description         String?
+  start_date          String?
+  end_date            String?
+  is_current          Int
+  job_seeker_profiles job_seeker_profiles @relation(fields: [profile_id], references: [profile_id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([profile_id], map: "ix_experience_profile_id")
+}
+
+model interviews {
+  interview_id            Int          @id @default(autoincrement())
+  application_id          Int
+  round_number            Int
+  scheduled_at            DateTime?
+  meeting_link            String?
+  status                  String
+  notes                   String?
+  meeting_provider        String?
+  meeting_external_id     String?
+  meeting_creation_status String       @default("PENDING")
+  applications            applications @relation(fields: [application_id], references: [application_id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@unique([application_id, round_number], map: "sqlite_autoindex_interviews_1")
+  @@index([application_id], map: "ix_interviews_application_id")
+}
+
+model job_seeker_profiles {
+  profile_id               Int                        @id @default(autoincrement())
+  user_id                  Int                        @unique(map: "sqlite_autoindex_job_seeker_profiles_1")
+  full_name                String
+  isDiscoverable           Boolean                      @default(false)
+  location                 String?
+  professional_summary     String?
+  preferred_job_type       String?
+  created_at               DateTime                   @default(now())
+  updated_at               DateTime                   @default(now())
+  applications             applications[]
+  certifications           certifications[]
+  cv_documents             cv_documents?
+  education                education[]
+  experience               experience[]
+  users                    users                      @relation(fields: [user_id], references: [user_id], onDelete: NoAction, onUpdate: NoAction)
+  matches                  matches[]
+  profile_preferred_fields profile_preferred_fields[]
+  profile_skills           profile_skills[]
+  saved_jobs               saved_jobs[]
+}
+
+model match_evidence {
+  evidence_id          Int                   @id @default(autoincrement())
+  match_id             Int
+  requirement_id       Int?
+  evidence_type        String
+  evidence_text        String
+  source_reference     String?
+  vacancy_requirements vacancy_requirements? @relation(fields: [requirement_id], references: [requirement_id], onDelete: NoAction, onUpdate: NoAction)
+  matches              matches               @relation(fields: [match_id], references: [match_id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([requirement_id], map: "ix_match_evidence_requirement_id")
+  @@index([match_id], map: "ix_match_evidence_match_id")
+}
+
+model matches {
+  match_id            Int                 @id @default(autoincrement())
+  profile_id          Int
+  vacancy_id          Int
+  eligibility_status  String
+  match_score         Float?
+  generated_at        DateTime            @default(now())
+  applications        applications[]
+  match_evidence      match_evidence[]
+  vacancies           vacancies           @relation(fields: [vacancy_id], references: [vacancy_id], onDelete: NoAction, onUpdate: NoAction)
+  job_seeker_profiles job_seeker_profiles @relation(fields: [profile_id], references: [profile_id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@unique([profile_id, vacancy_id], map: "sqlite_autoindex_matches_1")
+  @@index([profile_id], map: "ix_matches_profile_id")
+  @@index([vacancy_id], map: "ix_matches_vacancy_id")
+}
+
+model notifications {
+  notification_id Int       @id @default(autoincrement())
+  user_id         Int
+  event_type      String
+  message         String
+  delivery_status String    @default("PENDING")
+  sent_at         DateTime?
+  is_read         Int       @default(0)
+  created_at      DateTime  @default(now())
+  users           users     @relation(fields: [user_id], references: [user_id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([user_id], map: "ix_notifications_user_id")
+}
+
+model organizations {
+  organization_id   Int         @id @default(autoincrement())
+  owner_user_id     Int
+  organization_name String
+  organization_type String?
+  location          String?
+  description       String?
+  status            String      @default("ACTIVE")
+  created_at        DateTime    @default(now())
+  updated_at        DateTime    @default(now())
+  users             users       @relation(fields: [owner_user_id], references: [user_id], onDelete: NoAction, onUpdate: NoAction)
+  vacancies         vacancies[]
+
+  @@index([owner_user_id], map: "ix_organizations_owner_user_id")
+}
+
+model professional_fields {
+  field_id                 Int                        @id @default(autoincrement())
+  field_name               String                     @unique(map: "sqlite_autoindex_professional_fields_1")
+  description              String?
+  configured_rules         String?
+  status                   String                     @default("ACTIVE")
+  profile_preferred_fields profile_preferred_fields[]
+  vacancies                vacancies[]
+}
+
+model profile_preferred_fields {
+  preference_id       Int                 @id @default(autoincrement())
+  profile_id          Int
+  field_id            Int
+  professional_fields professional_fields @relation(fields: [field_id], references: [field_id], onDelete: NoAction, onUpdate: NoAction)
+  job_seeker_profiles job_seeker_profiles @relation(fields: [profile_id], references: [profile_id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@unique([profile_id, field_id], map: "sqlite_autoindex_profile_preferred_fields_1")
+  @@index([field_id], map: "ix_profile_preferred_fields_field_id")
+  @@index([profile_id], map: "ix_profile_preferred_fields_profile_id")
+}
+
+model profile_skills {
+  profile_skill_id    Int                 @id @default(autoincrement())
+  profile_id          Int
+  skill_id            Int
+  proficiency_level   String?
+  source              String?
+  skills              skills              @relation(fields: [skill_id], references: [skill_id], onDelete: NoAction, onUpdate: NoAction)
+  job_seeker_profiles job_seeker_profiles @relation(fields: [profile_id], references: [profile_id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@unique([profile_id, skill_id], map: "sqlite_autoindex_profile_skills_1")
+  @@index([skill_id], map: "ix_profile_skills_skill_id")
+  @@index([profile_id], map: "ix_profile_skills_profile_id")
+}
+
+model saved_jobs {
+  saved_job_id        Int                 @id @default(autoincrement())
+  profile_id          Int
+  vacancy_id          Int
+  created_at          DateTime            @default(now())
+  vacancies           vacancies           @relation(fields: [vacancy_id], references: [vacancy_id], onDelete: NoAction, onUpdate: NoAction)
+  job_seeker_profiles job_seeker_profiles @relation(fields: [profile_id], references: [profile_id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@unique([profile_id, vacancy_id], map: "sqlite_autoindex_saved_jobs_1")
+  @@index([profile_id], map: "ix_saved_jobs_profile_id")
+  @@index([vacancy_id], map: "ix_saved_jobs_vacancy_id")
+}
+
+model skills {
+  skill_id             Int                    @id @default(autoincrement())
+  skill_name           String                 @unique(map: "sqlite_autoindex_skills_1")
+  description          String?
+  profile_skills       profile_skills[]
+  vacancy_requirements vacancy_requirements[]
+}
+
+model users {
+  user_id                    Int                          @id @default(autoincrement())
+  name                       String
+  email                      String                       @unique(map: "sqlite_autoindex_users_1")
+  password_hash              String
+  role                       String
+  status                     String
+  created_at                 DateTime                     @default(now())
+  updated_at                 DateTime                     @default(now())
+  application_status_history application_status_history[]
+  audit_events               audit_events[]
+  job_seeker_profiles        job_seeker_profiles?
+  notifications              notifications[]
+  organizations              organizations[]
+}
+
+model vacancies {
+  vacancy_id           Int                    @id @default(autoincrement())
+  organization_id      Int
+  field_id             Int
+  title                String
+  location             String?
+  job_type             String
+  description          String
+  status               String
+  created_at           DateTime               @default(now())
+  updated_at           DateTime               @default(now())
+  applications         applications[]
+  matches              matches[]
+  professional_fields  professional_fields    @relation(fields: [field_id], references: [field_id], onDelete: NoAction, onUpdate: NoAction)
+  organizations        organizations          @relation(fields: [organization_id], references: [organization_id], onDelete: NoAction, onUpdate: NoAction)
+  saved_jobs           saved_jobs[]
+  vacancy_requirements vacancy_requirements[]
+
+  @@index([field_id], map: "ix_vacancies_field_id")
+  @@index([organization_id], map: "ix_vacancies_organization_id")
+}
+
+model vacancy_requirements {
+  requirement_id   Int              @id @default(autoincrement())
+  vacancy_id       Int
+  skill_id         Int?
+  requirement_text String
+  requirement_type String
+  created_at       DateTime         @default(now())
+  match_evidence   match_evidence[]
+  skills           skills?          @relation(fields: [skill_id], references: [skill_id], onDelete: NoAction, onUpdate: NoAction)
+  vacancies        vacancies        @relation(fields: [vacancy_id], references: [vacancy_id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([vacancy_id], map: "ix_vacancy_requirements_vacancy_id")
+  @@index([skill_id], map: "ix_vacancy_requirements_skill_id")
+}

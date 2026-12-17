@@ -13,7 +13,6 @@ import {
   Edit3,
   FileCheck2,
   FileText,
-  FlaskConical,
   GraduationCap,
   Loader2,
   Plus,
@@ -31,6 +30,8 @@ import {
   formatYearMonth,
   SUGGESTED_SKILLS,
 } from '../data/jobSeekerProfileData';
+import { ApiError } from '../services/api';
+import { getCvDownloadUrl, readFileAsBase64, uploadAndExtractCv } from '../services/cvService';
 import { AuthenticatedUser } from '../types/auth';
 import {
   CertificationEntry,
@@ -51,7 +52,8 @@ interface CVUploadPageProps {
   onConfirmCvData: (
     updatedProfile: JobSeekerProfile,
     cvSummary: UploadedCvSummary
-  ) => void;
+  ) => Promise<void> | void;
+  onDeleteCv?: () => Promise<void> | void;
   onNavigate: (
     route: SeekerDestinationRoute,
     context?: SeekerNavigationContext
@@ -66,7 +68,7 @@ interface SelectedCvFile {
   name: string;
   sizeBytes: number;
   format: 'PDF' | 'DOCX';
-  isSamplePrototypeFile?: boolean;
+  rawFile: File;
 }
 
 interface ExtractedSkillItem {
@@ -126,68 +128,20 @@ const PROCESSING_STEPS = [
   },
 ];
 
-const INITIAL_UNCERTAIN_FIELDS: Record<string, string> = {
-  'personal.location':
-    'Inferred from hospital address (74% confidence) — please verify.',
-  'education.0.graduationYear':
-    'Date formatting in CV was ambiguous — please verify graduation year.',
-  'certifications.1.issueDate':
-    'Partial date detected ("Jun 2024") — please confirm issue month.',
-};
-
-const createInitialExtractedData = (
-  currentProfile: JobSeekerProfile
-): ExtractedCvReviewData => ({
+const EMPTY_EXTRACTED_CV_DATA: ExtractedCvReviewData = {
   personal: {
-    fullName: 'Sarah Ahmed',
-    professionalTitle: 'Registered Nurse',
-    email: currentProfile.personal.email || 'sarah.ahmed@talentbridge.demo',
-    phone: '', // Intentionally missing to demonstrate Missing Info highlight & correction
-    location: 'Islamabad, Pakistan', // Flagged uncertain to demonstrate verification/edit
-    yearsOfExperience: '3',
+    fullName: '',
+    professionalTitle: '',
+    email: '',
+    phone: '',
+    location: '',
+    yearsOfExperience: '',
   },
-  education: [
-    {
-      id: 'cv-edu-1',
-      degree: 'Bachelor of Science in Nursing',
-      institution: 'Shifa College of Nursing, Islamabad',
-      fieldOfStudy: 'Nursing & Clinical Sciences',
-      graduationYear: '2023',
-    },
-  ],
-  experience: [
-    {
-      id: 'cv-exp-1',
-      jobTitle: 'Registered Nurse',
-      organization: 'Al-Shifa Specialty Hospital, Islamabad',
-      startDate: '2023-06',
-      endDate: '',
-      isCurrent: true,
-      responsibilities:
-        'Provide direct acute inpatient care, perform clinical assessments, administer medications safely, and support emergency ward triage.',
-    },
-  ],
-  skills: [
-    { name: 'Patient Care', origin: 'extracted' },
-    { name: 'Clinical Assessment', origin: 'extracted' },
-    { name: 'Emergency Nursing', origin: 'extracted' },
-    { name: 'Medication Administration', origin: 'extracted' },
-  ],
-  certifications: [
-    {
-      id: 'cv-cert-1',
-      name: 'Basic Life Support',
-      issuingOrganization: 'American Heart Association',
-      issueDate: '2024-03',
-    },
-    {
-      id: 'cv-cert-2',
-      name: 'Advanced Cardiac Life Support',
-      issuingOrganization: '', // Intentionally missing to demonstrate Missing Info highlight
-      issueDate: '2024-06',
-    },
-  ],
-});
+  education: [],
+  experience: [],
+  skills: [],
+  certifications: [],
+};
 
 const formatFileSize = (bytes: number): string => {
   if (bytes < 1024) return `${bytes} B`;
@@ -221,6 +175,7 @@ export const CVUploadPage: React.FC<CVUploadPageProps> = ({
   recommendedJobsCount,
   applicationsCount,
   onConfirmCvData,
+  onDeleteCv,
   onNavigate,
   onNavigateToLanding,
   onLogout,
@@ -230,18 +185,19 @@ export const CVUploadPage: React.FC<CVUploadPageProps> = ({
   const [isDragActive, setIsDragActive] = useState(false);
   const [fileError, setFileError] = useState<string | null>(null);
 
-  // Step 2: Simulated AI Processing state
+  // Step 2: Backend CV extraction state
   const [processingStepIndex, setProcessingStepIndex] = useState(0);
   const [processingProgress, setProcessingProgress] = useState(0);
 
   // Step 3 & 4: Extracted Data Review & Edit state
   const [reviewData, setReviewData] = useState<ExtractedCvReviewData>(() =>
-    createInitialExtractedData(profile)
+    EMPTY_EXTRACTED_CV_DATA
   );
+  const [extractionSource, setExtractionSource] = useState<'gemini' | 'heuristic' | null>(null);
   const [editedFields, setEditedFields] = useState<Record<string, boolean>>({});
   const [uncertainFields, setUncertainFields] = useState<
     Record<string, string>
-  >({ ...INITIAL_UNCERTAIN_FIELDS });
+  >({});
   const [skillInput, setSkillInput] = useState('');
   const [skillInputError, setSkillInputError] = useState<string | null>(null);
   const [validationErrors, setValidationErrors] = useState<ValidationErrors>(
@@ -250,12 +206,12 @@ export const CVUploadPage: React.FC<CVUploadPageProps> = ({
 
   // Step 5: Confirmation saving state
   const [isConfirming, setIsConfirming] = useState(false);
+  const [confirmError, setConfirmError] = useState<string | null>(null);
   const [confirmedSummary, setConfirmedSummary] =
     useState<UploadedCvSummary | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const processingTimersRef = useRef<number[]>([]);
-  const confirmTimerRef = useRef<number | null>(null);
 
   const clearProcessingTimers = () => {
     processingTimersRef.current.forEach((id) => window.clearTimeout(id));
@@ -265,9 +221,6 @@ export const CVUploadPage: React.FC<CVUploadPageProps> = ({
   useEffect(() => {
     return () => {
       clearProcessingTimers();
-      if (confirmTimerRef.current !== null) {
-        window.clearTimeout(confirmTimerRef.current);
-      }
     };
   }, []);
 
@@ -309,7 +262,7 @@ export const CVUploadPage: React.FC<CVUploadPageProps> = ({
       name: file.name,
       sizeBytes: file.size,
       format: detectedFormat,
-      isSamplePrototypeFile: false,
+      rawFile: file,
     });
   };
 
@@ -346,22 +299,12 @@ export const CVUploadPage: React.FC<CVUploadPageProps> = ({
     }
   };
 
-  const handleLoadSampleCv = () => {
-    setFileError(null);
-    setSelectedFile({
-      name: 'Sarah_Ahmed_Registered_Nurse_CV.pdf',
-      sizeBytes: 284672, // ~278 KB
-      format: 'PDF',
-      isSamplePrototypeFile: true,
-    });
-  };
-
   const handleRemoveFile = () => {
     setSelectedFile(null);
     setFileError(null);
   };
 
-  const handleStartProcessing = () => {
+  const handleStartProcessing = async () => {
     if (!selectedFile) {
       setFileError('Please select a PDF or DOCX CV file before processing.');
       return;
@@ -369,20 +312,21 @@ export const CVUploadPage: React.FC<CVUploadPageProps> = ({
 
     clearProcessingTimers();
     setFileError(null);
-    setReviewData(createInitialExtractedData(profile));
+    setConfirmError(null);
+    setExtractionSource(null);
+    setExtractionSource(null);
     setEditedFields({});
-    setUncertainFields({ ...INITIAL_UNCERTAIN_FIELDS });
     setValidationErrors({});
     setSkillInput('');
     setSkillInputError(null);
 
     setProcessingStepIndex(0);
-    setProcessingProgress(12);
+    setProcessingProgress(15);
     setStage('processing');
     window.scrollTo({ top: 0, behavior: 'smooth' });
 
-    const stepDurations = [420, 860, 1300, 1740, 2180, 2600];
-    const progressValues = [22, 38, 56, 74, 90, 100];
+    const stepDurations = [320, 680, 1040, 1400, 1760];
+    const progressValues = [28, 45, 64, 80, 92];
 
     stepDurations.forEach((delay, idx) => {
       const timerId = window.setTimeout(() => {
@@ -392,11 +336,38 @@ export const CVUploadPage: React.FC<CVUploadPageProps> = ({
       processingTimersRef.current.push(timerId);
     });
 
-    const completeTimer = window.setTimeout(() => {
-      setStage('review');
+    try {
+      const fileContentBase64 = await readFileAsBase64(selectedFile.rawFile);
+
+      const response = await uploadAndExtractCv({
+        fileName: selectedFile.name,
+        fileFormat: selectedFile.format,
+        fileSizeBytes: selectedFile.sizeBytes,
+        fileContentBase64,
+      });
+
+      clearProcessingTimers();
+      setReviewData(response.extractedData);
+      setExtractionSource(response.extractionSource);
+      setUncertainFields(response.uncertainFields || {});
+      setProcessingStepIndex(PROCESSING_STEPS.length - 1);
+      setProcessingProgress(100);
+
+      const completeTimer = window.setTimeout(() => {
+        setStage('review');
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }, 350);
+      processingTimersRef.current.push(completeTimer);
+    } catch (error) {
+      clearProcessingTimers();
+      const message =
+        error instanceof ApiError
+          ? error.message
+          : 'Failed to upload and extract CV data. Please try again.';
+      setFileError(message);
+      setStage('upload');
       window.scrollTo({ top: 0, behavior: 'smooth' });
-    }, 3050);
-    processingTimersRef.current.push(completeTimer);
+    }
   };
 
   // Field tracking helpers for Review & Edit
@@ -454,7 +425,7 @@ export const CVUploadPage: React.FC<CVUploadPageProps> = ({
     return (
       <span className="inline-flex items-center gap-1 rounded-full bg-indigo-50 px-2 py-0.5 text-[10px] font-semibold text-indigo-700 ring-1 ring-indigo-200/70">
         <Sparkles className="h-3 w-3" />
-        AI Extracted
+        {extractionSource === 'gemini' ? 'Gemini Extracted' : 'Local / Profile Data'}
       </span>
     );
   };
@@ -795,9 +766,10 @@ export const CVUploadPage: React.FC<CVUploadPageProps> = ({
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  const handleConfirmAndSave = () => {
+  const handleConfirmAndSave = async () => {
     if (isConfirming) return;
     setIsConfirming(true);
+    setConfirmError(null);
 
     const mergedProfile: JobSeekerProfile = {
       personal: {
@@ -858,13 +830,20 @@ export const CVUploadPage: React.FC<CVUploadPageProps> = ({
       manuallyEditedCount: reviewMetrics.editedCount,
     };
 
-    confirmTimerRef.current = window.setTimeout(() => {
-      onConfirmCvData(mergedProfile, summary);
+    try {
+      await onConfirmCvData(mergedProfile, summary);
       setConfirmedSummary(summary);
-      setIsConfirming(false);
       setStage('success');
       window.scrollTo({ top: 0, behavior: 'smooth' });
-    }, 450);
+    } catch (error) {
+      const message =
+        error instanceof ApiError
+          ? error.message
+          : 'Unable to save confirmed CV data. Please try again.';
+      setConfirmError(message);
+    } finally {
+      setIsConfirming(false);
+    }
   };
 
   const handleStartNewUpload = () => {
@@ -913,8 +892,8 @@ export const CVUploadPage: React.FC<CVUploadPageProps> = ({
       activeRoute="cv"
       user={user}
       profile={profile}
-      headerTitle="My CV & AI Extraction"
-      headerSubtitle="Upload your CV, review simulated AI-extracted qualifications, and sync to your profile"
+      headerTitle="My CV & Extraction"
+      headerSubtitle="Upload a CV, review extracted qualifications, and sync them to your profile"
       recommendedJobsCount={recommendedJobsCount}
       applicationsCount={applicationsCount}
       onNavigate={onNavigate}
@@ -952,9 +931,9 @@ export const CVUploadPage: React.FC<CVUploadPageProps> = ({
           </button>
         </div>
 
-        <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-50 px-3 py-1 text-xs font-semibold text-amber-800 ring-1 ring-amber-200">
-          <FlaskConical className="h-3.5 w-3.5" />
-          Simulated AI Extraction (Prototype)
+        <span className="inline-flex items-center gap-1.5 rounded-full bg-indigo-50 px-3 py-1 text-xs font-semibold text-indigo-800 ring-1 ring-indigo-200">
+          <ShieldCheck className="h-3.5 w-3.5" />
+          Backend CV extraction
         </span>
       </div>
 
@@ -983,13 +962,44 @@ export const CVUploadPage: React.FC<CVUploadPageProps> = ({
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={() => onNavigate('profile')}
-            className="shrink-0 self-start rounded-xl border border-emerald-300 bg-white px-3.5 py-2 text-xs font-semibold text-emerald-800 shadow-sm transition-colors hover:bg-emerald-100/50 sm:self-center"
-          >
-            View Synced Profile
-          </button>
+          <div className="flex flex-wrap items-center gap-2 self-start sm:self-center">
+            <a
+              href={getCvDownloadUrl()}
+              target="_blank"
+              rel="noreferrer"
+              className="rounded-xl border border-emerald-300 bg-white px-3.5 py-2 text-xs font-semibold text-emerald-800 shadow-sm transition-colors hover:bg-emerald-100/50"
+            >
+              Download CV
+            </a>
+            <button
+              type="button"
+              onClick={() => onNavigate('profile')}
+              className="rounded-xl border border-emerald-300 bg-white px-3.5 py-2 text-xs font-semibold text-emerald-800 shadow-sm transition-colors hover:bg-emerald-100/50"
+            >
+              View Synced Profile
+            </button>
+            {onDeleteCv && (
+              <button
+                type="button"
+                onClick={async () => {
+                  setFileError(null);
+                  try {
+                    await onDeleteCv();
+                  } catch (err) {
+                    setFileError(
+                      err instanceof Error
+                        ? err.message
+                        : 'Unable to delete CV right now.'
+                    );
+                  }
+                }}
+                className="inline-flex items-center gap-1 rounded-xl border border-rose-200 bg-white px-3 py-2 text-xs font-semibold text-rose-700 shadow-sm transition-colors hover:bg-rose-50"
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+                Delete CV
+              </button>
+            )}
+          </div>
         </div>
       )}
 
@@ -1078,13 +1088,11 @@ export const CVUploadPage: React.FC<CVUploadPageProps> = ({
               id="cv-upload-heading"
               className="mt-1 font-display text-2xl font-extrabold tracking-tight text-slate-900"
             >
-              Upload your CV for AI-assisted extraction
+              Upload your CV for extraction
             </h2>
             <p className="mt-1.5 text-sm leading-relaxed text-slate-600">
-              Upload your resume in PDF or DOCX format. TalentBridge AI will
-              simulate extracting your personal details, education, work
-              experience, skills, and certifications for you to review and edit
-              before saving.
+              Upload your resume in PDF or DOCX format. Extracted details are
+              presented for your review and confirmation before saving.
             </p>
           </div>
 
@@ -1150,14 +1158,6 @@ export const CVUploadPage: React.FC<CVUploadPageProps> = ({
                 Browse Files
               </button>
 
-              <button
-                type="button"
-                onClick={handleLoadSampleCv}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-xs font-semibold text-slate-700 shadow-sm transition-colors hover:border-indigo-300 hover:bg-indigo-50/40 hover:text-indigo-700 sm:text-sm"
-              >
-                <FlaskConical className="h-4 w-4 text-indigo-600" />
-                Use Sample Prototype CV
-              </button>
             </div>
 
             <div className="mt-5 flex flex-wrap items-center justify-center gap-x-4 gap-y-1.5 text-xs text-slate-500">
@@ -1186,15 +1186,10 @@ export const CVUploadPage: React.FC<CVUploadPageProps> = ({
                     <p className="truncate font-display text-sm font-bold text-slate-900">
                       {selectedFile.name}
                     </p>
-                    {selectedFile.isSamplePrototypeFile && (
-                      <span className="rounded-full bg-indigo-100 px-2 py-0.5 text-[10px] font-semibold text-indigo-700">
-                        Sample CV
-                      </span>
-                    )}
                   </div>
                   <p className="mt-0.5 font-mono text-xs text-slate-600">
                     {formatFileSize(selectedFile.sizeBytes)} • Ready for
-                    simulated AI extraction
+                    backend extraction
                   </p>
                 </div>
               </div>
@@ -1227,8 +1222,8 @@ export const CVUploadPage: React.FC<CVUploadPageProps> = ({
               <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-indigo-600" />
               <span>
                 You always review, correct, and confirm all extracted fields
-                before anything is saved. Extraction is simulated in this
-                frontend prototype.
+                before anything is saved. The review identifies whether the
+                result came from Gemini or local heuristic extraction.
               </span>
             </div>
 
@@ -1247,7 +1242,7 @@ export const CVUploadPage: React.FC<CVUploadPageProps> = ({
       )}
 
       {/* ===================================================================== */}
-      {/* STEP 2 — SIMULATED AI PROCESSING                                      */}
+      {/* STEP 2 — BACKEND CV PROCESSING                                      */}
       {/* ===================================================================== */}
       {stage === 'processing' && (
         <section
@@ -1261,8 +1256,8 @@ export const CVUploadPage: React.FC<CVUploadPageProps> = ({
             </div>
 
             <div className="mt-4 inline-flex items-center gap-1.5 rounded-full bg-amber-50 px-3 py-1 text-xs font-semibold text-amber-800 ring-1 ring-amber-200">
-              <FlaskConical className="h-3.5 w-3.5" />
-              Simulated AI Document Parsing
+              <ShieldCheck className="h-3.5 w-3.5" />
+              Processing uploaded document
             </div>
 
             <h2
@@ -1272,8 +1267,8 @@ export const CVUploadPage: React.FC<CVUploadPageProps> = ({
               Analyzing {selectedFile?.name}
             </h2>
             <p className="mt-1.5 text-sm text-slate-600">
-              Simulating CV extraction to structure your qualifications for
-              review. No external AI API is called in this prototype.
+              Extracting document text and preparing structured details for
+              review.
             </p>
           </div>
 
@@ -1292,7 +1287,7 @@ export const CVUploadPage: React.FC<CVUploadPageProps> = ({
               aria-valuenow={processingProgress}
               aria-valuemin={0}
               aria-valuemax={100}
-              aria-label="Simulated CV processing progress"
+              aria-label="CV processing progress"
               className="mt-2 h-2.5 w-full overflow-hidden rounded-full bg-slate-100"
             >
               <div
@@ -1367,10 +1362,13 @@ export const CVUploadPage: React.FC<CVUploadPageProps> = ({
                   Verify and edit your extracted information
                 </h2>
                 <p className="mt-1 text-xs leading-relaxed text-slate-600 sm:text-sm">
-                  Simulated extraction results are shown below. Complete any{' '}
+                  Results from the selected extraction source are shown below. Complete any{' '}
                   <strong className="text-rose-700">Missing Info</strong>,
                   verify <strong className="text-amber-700">Uncertain</strong>{' '}
                   values, and refine any field before confirming.
+                </p>
+                <p className="mt-2 text-xs font-semibold text-slate-700">
+                  Extraction source: {extractionSource === 'gemini' ? 'Gemini' : 'Local heuristic'}
                 </p>
               </div>
 
@@ -1410,7 +1408,7 @@ export const CVUploadPage: React.FC<CVUploadPageProps> = ({
               </span>
               <span className="inline-flex items-center gap-1 rounded-full bg-indigo-50 px-2 py-0.5 font-semibold text-indigo-700 ring-1 ring-indigo-200/70">
                 <Sparkles className="h-3 w-3" />
-                AI Extracted
+                {extractionSource === 'gemini' ? 'Gemini Extracted' : 'Local / Profile Data'}
               </span>
               <span className="inline-flex items-center gap-1 rounded-full bg-blue-50 px-2 py-0.5 font-semibold text-blue-700 ring-1 ring-blue-200">
                 <Edit3 className="h-3 w-3" />
@@ -2203,7 +2201,7 @@ export const CVUploadPage: React.FC<CVUploadPageProps> = ({
                   Extracted Skills
                 </h3>
                 <p className="text-xs text-slate-500">
-                  Add or remove skills — badges distinguish AI-extracted vs.
+                  Add or remove skills — badges distinguish Gemini/local heuristic vs.
                   manually added skills
                 </p>
               </div>
@@ -2222,7 +2220,11 @@ export const CVUploadPage: React.FC<CVUploadPageProps> = ({
                   >
                     <span>{skill.name}</span>
                     <span className="rounded bg-white/80 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide opacity-80">
-                      {skill.origin === 'manual' ? 'Manual' : 'AI'}
+                      {skill.origin === 'manual'
+                        ? 'Manual'
+                        : extractionSource === 'gemini'
+                          ? 'Gemini'
+                          : 'Local'}
                     </span>
                     <button
                       type="button"
@@ -2705,6 +2707,16 @@ export const CVUploadPage: React.FC<CVUploadPageProps> = ({
               </div>
             </div>
           </div>
+
+          {confirmError && (
+            <div
+              role="alert"
+              className="mt-5 flex items-start gap-2.5 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-xs font-medium text-red-900 sm:text-sm"
+            >
+              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-600" />
+              <span>{confirmError}</span>
+            </div>
+          )}
 
           <div className="mt-7 flex flex-col-reverse items-stretch justify-between gap-3 border-t border-slate-100 pt-6 sm:flex-row sm:items-center">
             <button

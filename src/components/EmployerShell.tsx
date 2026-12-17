@@ -19,6 +19,11 @@ import {
 } from 'lucide-react';
 import { BrandLogo } from './BrandLogo';
 import { getUserInitials } from '../data/jobSeekerProfileData';
+import {
+  fetchNotifications,
+  markAllNotificationsReadApi,
+  markNotificationReadApi,
+} from '../services/notificationsService';
 import { AuthenticatedUser } from '../types/auth';
 import {
   EmployerDestinationRoute,
@@ -48,45 +53,15 @@ interface EmployerShellProps {
   children: React.ReactNode;
 }
 
-const INITIAL_EMPLOYER_NOTIFICATIONS: EmployerNotification[] = [
-  {
-    id: 'emp-notif-1',
-    title: '95% Match Applicant Received',
-    message:
-      'Sarah Ahmed (Registered Nurse, 3 yrs) applied for Registered Nurse — Acute Medical Ward.',
-    timestamp: '15 mins ago',
-    unread: true,
-    targetRoute: 'applicants',
-  },
-  {
-    id: 'emp-notif-2',
-    title: 'Interview Slot Confirmed',
-    message:
-      'Amina Tariq confirmed her ICU Registered Nurse panel interview for Dec 6 at 10:00 AM.',
-    timestamp: '2 hours ago',
-    unread: true,
-    targetRoute: 'recruitment-pipeline',
-  },
-  {
-    id: 'emp-notif-3',
-    title: '3 New Recommended Candidates',
-    message:
-      'AI-assisted screening surfaced 3 newly verified Registered Nurses matching your ICU criteria.',
-    timestamp: 'Yesterday',
-    unread: false,
-    targetRoute: 'recommended-candidates',
-  },
-];
-
 export const EmployerShell: React.FC<EmployerShellProps> = ({
   activeRoute,
   user,
   organizationName,
   recruiterRole,
   headerTitle,
-  vacanciesCount = 4,
-  applicantsCount = 4,
-  recommendedCandidatesCount = 3,
+  vacanciesCount = 0,
+  applicantsCount = 0,
+  recommendedCandidatesCount = 0,
   searchQuery,
   onSearchChange,
   onSearchSubmit,
@@ -96,13 +71,48 @@ export const EmployerShell: React.FC<EmployerShellProps> = ({
   onLogout,
   children,
 }) => {
-  const recruiterName = user.fullName || 'David Chen';
+  const recruiterName = user.fullName || 'Recruiter';
   const recruiterInitials = getUserInitials(recruiterName);
 
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
-  const [notifications, setNotifications] = useState<EmployerNotification[]>(
-    INITIAL_EMPLOYER_NOTIFICATIONS
-  );
+  const [notifications, setNotifications] = useState<EmployerNotification[]>([]);
+  const [notificationsLoaded, setNotificationsLoaded] = useState(false);
+  const [notificationsError, setNotificationsError] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    setNotifications([]);
+    setNotificationsLoaded(false);
+    setNotificationsError(false);
+    fetchNotifications()
+      .then((items) => {
+        if (cancelled) return;
+        const mapped: EmployerNotification[] = items.map((n) => ({
+          id: n.id,
+          title: n.title,
+          message: n.message,
+          timestamp: n.timestamp,
+          unread: n.unread,
+          targetRoute: (
+            n.targetRoute === 'applicants' ||
+            n.targetRoute === 'recruitment-pipeline' ||
+            n.targetRoute === 'recommended-candidates' ||
+            n.targetRoute === 'manage-vacancies' ||
+            n.targetRoute === 'overview'
+              ? n.targetRoute
+              : 'applicants'
+          ) as EmployerDestinationRoute,
+        }));
+        setNotifications(mapped);
+        setNotificationsLoaded(true);
+      })
+      .catch(() => {
+        if (!cancelled) setNotificationsError(true);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [user.userId]);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
   const [localSearch, setLocalSearch] = useState('');
@@ -163,12 +173,22 @@ export const EmployerShell: React.FC<EmployerShellProps> = ({
     setNotifications((prev) =>
       prev.map((item) => ({ ...item, unread: false }))
     );
+    if (notificationsLoaded) {
+      markAllNotificationsReadApi().catch(() => {
+        // Ignore transient network failure
+      });
+    }
   };
 
   const handleNotificationClick = (item: EmployerNotification) => {
     setNotifications((prev) =>
       prev.map((n) => (n.id === item.id ? { ...n, unread: false } : n))
     );
+    if (notificationsLoaded && item.unread) {
+      markNotificationReadApi(item.id).catch(() => {
+        // Ignore transient network failure
+      });
+    }
     setNotificationsOpen(false);
     onNavigate(item.targetRoute);
   };
@@ -524,40 +544,54 @@ export const EmployerShell: React.FC<EmployerShellProps> = ({
                     </div>
 
                     <div className="max-h-80 divide-y divide-slate-100 overflow-y-auto">
-                      {notifications.map((item) => (
-                        <button
-                          key={item.id}
-                          type="button"
-                          onClick={() => handleNotificationClick(item)}
-                          className={`flex w-full items-start gap-3 px-4 py-3.5 text-left transition-colors hover:bg-slate-50 ${
-                            item.unread ? 'bg-indigo-50/35' : 'bg-white'
-                          }`}
-                        >
-                          <span
-                            className={`mt-1 h-2 w-2 shrink-0 rounded-full ${
-                              item.unread ? 'bg-indigo-600' : 'bg-slate-300'
+                      {notifications.length === 0 ? (
+                        <div className="px-4 py-6 text-center text-xs text-slate-500">
+                          {notificationsError
+                            ? 'Recruitment alerts could not be loaded. Try again later.'
+                            : notificationsLoaded
+                              ? 'No recruitment alerts yet. Candidate applications and interview events will appear here.'
+                              : 'Loading recruitment alerts?'}
+                        </div>
+                      ) : (
+                        notifications.map((item) => (
+                          <button
+                            key={item.id}
+                            type="button"
+                            onClick={() => handleNotificationClick(item)}
+                            className={`flex w-full items-start gap-3 px-4 py-3.5 text-left transition-colors hover:bg-slate-50 ${
+                              item.unread ? 'bg-indigo-50/35' : 'bg-white'
                             }`}
-                          />
-                          <div className="min-w-0 flex-1">
-                            <div className="flex items-center justify-between gap-2">
-                              <p className="truncate text-xs font-bold text-slate-900">
-                                {item.title}
+                          >
+                            <span
+                              className={`mt-1 h-2 w-2 shrink-0 rounded-full ${
+                                item.unread ? 'bg-indigo-600' : 'bg-slate-300'
+                              }`}
+                            />
+                            <div className="min-w-0 flex-1">
+                              <div className="flex items-center justify-between gap-2">
+                                <p className="truncate text-xs font-bold text-slate-900">
+                                  {item.title}
+                                </p>
+                                <span className="shrink-0 text-[10px] text-slate-400">
+                                  {item.timestamp}
+                                </span>
+                              </div>
+                              <p className="mt-1 text-xs leading-relaxed text-slate-600">
+                                {item.message}
                               </p>
-                              <span className="shrink-0 text-[10px] text-slate-400">
-                                {item.timestamp}
-                              </span>
                             </div>
-                            <p className="mt-1 text-xs leading-relaxed text-slate-600">
-                              {item.message}
-                            </p>
-                          </div>
-                        </button>
-                      ))}
+                          </button>
+                        ))
+                      )}
                     </div>
 
                     <div className="flex items-center justify-between border-t border-slate-100 bg-slate-50/70 px-4 py-2.5 text-xs">
                       <span className="text-slate-500">
-                        Prototype recruitment feed
+                        {notificationsError
+                          ? 'Recruitment alert service unavailable'
+                          : notificationsLoaded
+                            ? 'Live recruitment feed'
+                            : 'Loading recruitment alerts'}
                       </span>
                       <button
                         type="button"

@@ -13,7 +13,6 @@ import {
   ClipboardList,
   Edit3,
   FileCheck2,
-  FlaskConical,
   GraduationCap,
   ListChecks,
   Loader2,
@@ -33,7 +32,8 @@ import {
   EXPERIENCE_LEVEL_OPTIONS,
   JOB_TYPE_FILTER_OPTIONS,
 } from '../data/jobListingsData';
-import { PROFESSIONAL_FIELD_OPTIONS } from '../data/jobSeekerProfileData';
+import { extractVacancyRequirementsApi } from '../services/employerService';
+import { useProfessionalFields } from '../services/professionalFieldsService';
 import { AuthenticatedUser } from '../types/auth';
 import {
   EmployerDestinationRoute,
@@ -41,18 +41,19 @@ import {
   EmployerVacancyItem,
   ExtractedVacancyRequirements,
   RequirementPriority,
-  VacancyRequirementItem,
 } from '../types/employer';
 
 interface CreateVacancyPageProps {
   user: AuthenticatedUser;
+  organizationName?: string;
   vacanciesCount: number;
   applicantsCount?: number;
   recommendedCandidatesCount?: number;
+  editingVacancy?: EmployerVacancyItem | null;
   onSaveVacancy: (
     vacancy: EmployerVacancyItem,
     mode: 'draft' | 'publish'
-  ) => void;
+  ) => Promise<EmployerVacancyItem | void> | EmployerVacancyItem | void;
   onNavigate: (
     route: EmployerDestinationRoute,
     context?: EmployerNavigationContext
@@ -118,220 +119,26 @@ const EXTRACTION_STEPS = [
   },
 ];
 
-const SAMPLE_REGISTERED_NURSE_DESCRIPTION = `St. Jude Hospital is seeking compassionate, detail-oriented Registered Nurses to join our Acute Medical & Cardiac Care Department in Islamabad.
-
-Role Overview:
-As a Registered Nurse, you will deliver evidence-based bedside patient care, conduct thorough clinical assessments, monitor vital signs, and ensure safe IV and oral medication administration across a 24-bed inpatient unit. You will collaborate closely with attending physicians, clinical pharmacists, and multidisciplinary care teams to maintain patient safety and high clinical outcomes.
-
-Required Qualifications:
-- Bachelor of Science in Nursing (BSN) from an accredited nursing institution.
-- Active Registered Nurse license with the Pakistan Nursing & Midwifery Council (PNC).
-- Minimum 2 to 4 years of acute hospital or clinical nursing experience.
-- Demonstrated proficiency in Patient Care, Clinical Assessment, Medication Administration, and Emergency Nursing.
-- Valid Basic Life Support (BLS) certification.
-
-Preferred Qualifications:
-- Prior ICU Experience or Critical Care Unit exposure.
-- Advanced Cardiac Life Support (ACLS) certification.
-- Familiarity with Electronic Health Records (EHR) documentation systems.
-
-Key Responsibilities:
-- Perform comprehensive patient intake assessments and document clinical progress accurately.
-- Administer prescribed medications and IV therapies following hospital safety protocols.
-- Respond rapidly to clinical deterioration and coordinate emergency nursing stabilization.
-- Educate patients and families on discharge care plans and medication adherence.
-- Maintain strict infection control standards and support rotational hospital shifts.`;
-
 const createId = (prefix: string): string =>
   `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
 
-/**
- * Simulated prototype AI extraction: generates realistic structured
- * requirements responsive to keywords in the description, clearly labelled
- * as simulated frontend extraction (no live AI API).
- */
-const simulateRequirementExtraction = (
-  info: VacancyBasicInfo,
-  description: string
-): ExtractedVacancyRequirements => {
-  const lower = description.toLowerCase();
-  const isHealthcare =
-    info.professionalField === 'Healthcare & Nursing' ||
-    lower.includes('nurse') ||
-    lower.includes('hospital') ||
-    lower.includes('patient');
-
-  if (!isHealthcare) {
-    return {
-      education: [
-        {
-          id: createId('edu'),
-          text: `Bachelor's degree in ${info.professionalField || 'a relevant discipline'}`,
-          priority: 'mandatory',
-        },
-      ],
-      experience: [
-        {
-          id: createId('exp'),
-          text:
-            info.experienceLevel === 'Senior Level (5+ yrs)'
-              ? '5+ years of progressive industry experience'
-              : info.experienceLevel === 'Entry Level (0–1 yrs)'
-                ? '0–1 year of relevant practical experience'
-                : '2–4 years of hands-on professional experience',
-          priority: 'mandatory',
-        },
-      ],
-      skills: [
-        {
-          id: createId('sk'),
-          text: 'Problem Solving & Analytical Thinking',
-          priority: 'mandatory',
-        },
-        {
-          id: createId('sk'),
-          text: 'Cross-Functional Collaboration',
-          priority: 'mandatory',
-        },
-        {
-          id: createId('sk'),
-          text: 'Technical Documentation',
-          priority: 'preferred',
-        },
-      ],
-      certifications: [
-        {
-          id: createId('cert'),
-          text: 'Relevant Professional Certification',
-          priority: 'preferred',
-        },
-      ],
-      responsibilities: [
-        `Deliver high-quality outcomes as ${info.title || 'a specialist'} at ${info.organization}.`,
-        'Collaborate with multidisciplinary teams to achieve departmental milestones.',
-        'Maintain accurate records and follow organizational quality standards.',
-      ],
-      otherQualifications: [
-        {
-          id: createId('oth'),
-          text: 'Strong written and verbal communication skills',
-          priority: 'mandatory',
-        },
-      ],
-    };
-  }
-
-  const mandatorySkills: VacancyRequirementItem[] = [
-    { id: createId('sk'), text: 'Patient Care', priority: 'mandatory' },
-    { id: createId('sk'), text: 'Clinical Assessment', priority: 'mandatory' },
-    {
-      id: createId('sk'),
-      text: 'Medication Administration',
-      priority: 'mandatory',
-    },
-  ];
-
-  if (lower.includes('emergency') || lower.includes('triage')) {
-    mandatorySkills.push({
-      id: createId('sk'),
-      text: 'Emergency Nursing',
-      priority: 'mandatory',
-    });
-  }
-
-  const preferredSkills: VacancyRequirementItem[] = [
-    {
-      id: createId('sk'),
-      text: lower.includes('icu') || lower.includes('critical care')
-        ? 'ICU Experience'
-        : 'IV Therapy',
-      priority: 'preferred',
-    },
-    {
-      id: createId('sk'),
-      text: 'Electronic Health Records (EHR)',
-      priority: 'preferred',
-    },
-  ];
-
-  const certifications: VacancyRequirementItem[] = [
-    {
-      id: createId('cert'),
-      text: 'Registered Nurse License (PNC)',
-      priority: 'mandatory',
-    },
-    {
-      id: createId('cert'),
-      text: 'Basic Life Support (BLS)',
-      priority: 'mandatory',
-    },
-    {
-      id: createId('cert'),
-      text: 'Advanced Cardiac Life Support (ACLS)',
-      priority: 'preferred',
-    },
-  ];
-
-  return {
-    education: [
-      {
-        id: createId('edu'),
-        text: 'Bachelor of Science in Nursing (BSN)',
-        priority: 'mandatory',
-      },
-      {
-        id: createId('edu'),
-        text: 'Post-RN Diploma in Critical or Cardiac Care',
-        priority: 'preferred',
-      },
-    ],
-    experience: [
-      {
-        id: createId('exp'),
-        text:
-          info.experienceLevel === 'Senior Level (5+ yrs)'
-            ? '5+ years of acute hospital or critical care nursing experience'
-            : info.experienceLevel === 'Entry Level (0–1 yrs)'
-              ? '0–1 year of clinical nursing internship or hospital rotation'
-              : '2–4 years of acute inpatient or clinical nursing experience',
-        priority: 'mandatory',
-      },
-    ],
-    skills: [...mandatorySkills, ...preferredSkills],
-    certifications,
-    responsibilities: [
-      'Perform comprehensive bedside patient assessments and document clinical progress accurately.',
-      'Administer prescribed IV and oral medications following hospital safety protocols.',
-      'Respond rapidly to acute patient changes and coordinate emergency stabilization with physicians.',
-      'Educate patients and families on recovery, discharge plans, and infection control.',
-    ],
-    otherQualifications: [
-      {
-        id: createId('oth'),
-        text: 'Availability for rotational hospital shifts (day/night)',
-        priority: 'mandatory',
-      },
-      {
-        id: createId('oth'),
-        text: 'Bilingual patient communication (English & Urdu)',
-        priority: 'preferred',
-      },
-    ],
-  };
-};
-
 export const CreateVacancyPage: React.FC<CreateVacancyPageProps> = ({
   user,
+  organizationName: organizationNameProp,
   vacanciesCount,
   applicantsCount,
   recommendedCandidatesCount,
+  editingVacancy,
   onSaveVacancy,
   onNavigate,
   onNavigateToLanding,
   onLogout,
 }) => {
+  const fieldCatalog = useProfessionalFields();
   const defaultOrg =
-    user.organizationOrField?.split('•')[0]?.trim() || 'St. Jude Hospital';
+    organizationNameProp ||
+    user.organizationOrField?.split('•')[0]?.trim() ||
+    '';
   const recruiterRole =
     user.organizationOrField?.split('•')[1]?.trim() ||
     'Talent Acquisition Lead';
@@ -339,30 +146,32 @@ export const CreateVacancyPage: React.FC<CreateVacancyPageProps> = ({
   const [stage, setStage] = useState<VacancyWorkflowStage>('info');
 
   // Step 1 state
-  const [info, setInfo] = useState<VacancyBasicInfo>({
-    title: '',
-    professionalField: 'Healthcare & Nursing',
-    organization: defaultOrg,
-    location: 'Islamabad, Pakistan',
-    employmentType: 'Full-time',
-    openings: '2',
-    salaryRange: '',
-    experienceLevel: 'Mid Level (2–4 yrs)',
-    applicationDeadline: '2026-12-31',
-  });
+  const [info, setInfo] = useState<VacancyBasicInfo>(() => ({
+    title: editingVacancy?.title || '',
+    professionalField: editingVacancy?.professionalField || '',
+    organization: editingVacancy?.organization || '',
+    location: editingVacancy?.location || '',
+    employmentType: editingVacancy?.employmentType || '',
+    openings: editingVacancy ? String(editingVacancy.openings) : '',
+    salaryRange: editingVacancy?.salaryRange || '',
+    experienceLevel: editingVacancy?.experienceLevel || '',
+    applicationDeadline: editingVacancy?.applicationDeadline || '',
+  }));
 
   // Step 2 state
   const [description, setDescription] = useState<string>(
-    SAMPLE_REGISTERED_NURSE_DESCRIPTION
+    editingVacancy?.description || ''
   );
 
-  // Step 3 simulated extraction state
+  // Step 3 backend extraction state
   const [extractStepIdx, setExtractStepIdx] = useState(0);
   const [extractProgress, setExtractProgress] = useState(0);
 
   // Step 4 reviewed requirements state
   const [requirements, setRequirements] =
-    useState<ExtractedVacancyRequirements | null>(null);
+    useState<ExtractedVacancyRequirements | null>(
+      editingVacancy?.requirements ?? null
+    );
 
   // Add-item inputs in Step 4
   const [newSkillText, setNewSkillText] = useState('');
@@ -427,21 +236,6 @@ export const CreateVacancyPage: React.FC<CreateVacancyPageProps> = ({
     });
   };
 
-  const handleLoadSampleInfo = () => {
-    setInfo({
-      title: 'Registered Nurse — Cardiac Care Unit',
-      professionalField: 'Healthcare & Nursing',
-      organization: defaultOrg,
-      location: 'Islamabad, Pakistan',
-      employmentType: 'Full-time',
-      openings: '2',
-      salaryRange: 'PKR 120,000 – 155,000 / mo',
-      experienceLevel: 'Mid Level (2–4 yrs)',
-      applicationDeadline: '2026-12-31',
-    });
-    setErrors({});
-  };
-
   const validateStep1 = (): ValidationErrors => {
     const next: ValidationErrors = {};
     if (!info.title.trim()) {
@@ -489,7 +283,7 @@ export const CreateVacancyPage: React.FC<CreateVacancyPageProps> = ({
     if (description.trim().length < 30) {
       setErrors({
         description:
-          'Please enter a job description of at least 30 characters (or insert the sample Registered Nurse description) before extracting requirements.',
+          'Please enter a job description of at least 30 characters  before extracting requirements.',
       });
       return;
     }
@@ -501,7 +295,14 @@ export const CreateVacancyPage: React.FC<CreateVacancyPageProps> = ({
     setStage('extracting');
     window.scrollTo({ top: 0, behavior: 'smooth' });
 
-    const delays = [380, 760, 1140, 1520, 1900, 2280];
+    const extractionPromise = extractVacancyRequirementsApi({
+      title: info.title.trim(),
+      professionalField: info.professionalField,
+      experienceLevel: info.experienceLevel,
+      description: description.trim(),
+    });
+
+    const delays = [320, 640, 960, 1280, 1600, 1920];
     const progressMarks = [24, 42, 60, 76, 90, 100];
 
     delays.forEach((delay, idx) => {
@@ -512,11 +313,23 @@ export const CreateVacancyPage: React.FC<CreateVacancyPageProps> = ({
       timersRef.current.push(id);
     });
 
-    const finishId = window.setTimeout(() => {
-      setRequirements(simulateRequirementExtraction(info, description));
-      setStage('review');
-      window.scrollTo({ top: 0, behavior: 'smooth' });
-    }, 2680);
+    const finishId = window.setTimeout(async () => {
+      try {
+        const extracted = await extractionPromise;
+        setRequirements(extracted);
+        setStage('review');
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      } catch (err) {
+        clearTimers();
+        setErrors({
+          description:
+            err instanceof Error
+              ? `${err.message} Saved vacancy data is unchanged — you can retry or enter requirements manually.`
+              : 'Extraction service is unavailable. Saved data is unchanged — please retry or enter requirements manually.',
+        });
+        setStage('description');
+      }
+    }, 2200);
     timersRef.current.push(finishId);
   };
 
@@ -675,8 +488,19 @@ export const CreateVacancyPage: React.FC<CreateVacancyPageProps> = ({
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  const handleFinalizeVacancy = (mode: 'draft' | 'publish') => {
+  const handleFinalizeVacancy = async (mode: 'draft' | 'publish') => {
     if (isSubmitting || !requirements) return;
+    clearError('submit');
+
+    if (mode === 'publish' && requirementCounts.mandatory === 0) {
+      setErrors((prev) => ({
+        ...prev,
+        submit:
+          'At least one mandatory requirement must be marked before publishing this vacancy (FR-17).',
+      }));
+      return;
+    }
+
     setIsSubmitting(true);
 
     const cleanedRequirements: ExtractedVacancyRequirements = {
@@ -691,7 +515,8 @@ export const CreateVacancyPage: React.FC<CreateVacancyPageProps> = ({
     };
 
     const newVacancy: EmployerVacancyItem = {
-      id: `vac-${Date.now().toString(36)}`,
+      id: editingVacancy?.id || `vac-${Date.now().toString(36)}`,
+      vacancyId: editingVacancy?.vacancyId,
       title: info.title.trim(),
       department: info.professionalField,
       organization: info.organization.trim(),
@@ -704,33 +529,43 @@ export const CreateVacancyPage: React.FC<CreateVacancyPageProps> = ({
       applicationDeadline: info.applicationDeadline,
       description: description.trim(),
       requirements: cleanedRequirements,
-      applicantsCount: 0,
+      applicantsCount: editingVacancy?.applicantsCount ?? 0,
       status: mode === 'publish' ? 'Active' : 'Draft',
-      postedAgo: 'Just now',
+      postedAgo: editingVacancy?.postedAgo ?? 'Just now',
     };
 
-    submitTimerRef.current = window.setTimeout(() => {
-      onSaveVacancy(newVacancy, mode);
-      setSavedResult({ mode, vacancy: newVacancy });
-      setIsSubmitting(false);
+    try {
+      const persisted = await onSaveVacancy(newVacancy, mode);
+      const finalVacancy = persisted || newVacancy;
+      setSavedResult({ mode, vacancy: finalVacancy });
       setStage('published');
       window.scrollTo({ top: 0, behavior: 'smooth' });
-    }, 400);
+    } catch (err) {
+      setErrors((prev) => ({
+        ...prev,
+        submit:
+          err instanceof Error
+            ? err.message
+            : 'Unable to save vacancy right now. Please try again.',
+      }));
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   const handleResetWorkflow = () => {
     setInfo({
       title: '',
-      professionalField: 'Healthcare & Nursing',
-      organization: defaultOrg,
-      location: 'Islamabad, Pakistan',
-      employmentType: 'Full-time',
-      openings: '2',
+      professionalField: '',
+      organization: '',
+      location: '',
+      employmentType: '',
+      openings: '',
       salaryRange: '',
-      experienceLevel: 'Mid Level (2–4 yrs)',
-      applicationDeadline: '2026-12-31',
+      experienceLevel: '',
+      applicationDeadline: '',
     });
-    setDescription(SAMPLE_REGISTERED_NURSE_DESCRIPTION);
+    setDescription('');
     setRequirements(null);
     setErrors({});
     setSavedResult(null);
@@ -787,8 +622,8 @@ export const CreateVacancyPage: React.FC<CreateVacancyPageProps> = ({
         </div>
 
         <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-50 px-3 py-1 text-xs font-semibold text-amber-800 ring-1 ring-amber-200">
-          <FlaskConical className="h-3.5 w-3.5" />
-          Simulated AI Requirements Extraction
+          <ShieldCheck className="h-3.5 w-3.5" />
+          Backend Requirement Extraction
         </span>
       </div>
 
@@ -884,14 +719,7 @@ export const CreateVacancyPage: React.FC<CreateVacancyPageProps> = ({
               </p>
             </div>
 
-            <button
-              type="button"
-              onClick={handleLoadSampleInfo}
-              className="inline-flex shrink-0 items-center gap-1.5 self-start rounded-xl border border-indigo-200 bg-indigo-50/70 px-3.5 py-2 text-xs font-semibold text-indigo-700 transition-colors hover:bg-indigo-100 sm:self-center"
-            >
-              <Sparkles className="h-3.5 w-3.5" />
-              Fill Sample Nursing Vacancy
-            </button>
+
           </div>
 
           <div className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -941,13 +769,14 @@ export const CreateVacancyPage: React.FC<CreateVacancyPageProps> = ({
                 }}
                 className={inputClass(Boolean(errors.professionalField))}
               >
-                <option value="">Select professional field</option>
-                {PROFESSIONAL_FIELD_OPTIONS.map((field) => (
+                <option value="">{fieldCatalog.placeholder}</option>
+                {fieldCatalog.names.map((field) => (
                   <option key={field} value={field}>
                     {field}
                   </option>
                 ))}
               </select>
+              {fieldCatalog.error && <p role="alert" className="mt-1 text-xs text-red-600">{fieldCatalog.error}</p>}
               {errors.professionalField && (
                 <p className="mt-1 text-xs font-medium text-red-600">
                   {errors.professionalField}
@@ -974,7 +803,7 @@ export const CreateVacancyPage: React.FC<CreateVacancyPageProps> = ({
                   }));
                   clearError('organization');
                 }}
-                placeholder="e.g., St. Jude Hospital"
+                placeholder="Organization name"
                 className={inputClass(Boolean(errors.organization))}
               />
               {errors.organization && (
@@ -1190,23 +1019,12 @@ export const CreateVacancyPage: React.FC<CreateVacancyPageProps> = ({
                 Describe the {info.title} role
               </h2>
               <p className="mt-1 text-xs text-slate-600 sm:text-sm">
-                Enter or edit the full job description below, then run simulated
-                AI extraction to generate structured mandatory and preferred
-                requirements.
+                Enter or edit the full job description below, then request
+                backend extraction of structured requirements.
               </p>
             </div>
 
-            <button
-              type="button"
-              onClick={() => {
-                setDescription(SAMPLE_REGISTERED_NURSE_DESCRIPTION);
-                clearError('description');
-              }}
-              className="inline-flex shrink-0 items-center gap-1.5 self-start rounded-xl border border-indigo-200 bg-indigo-50/70 px-3.5 py-2 text-xs font-semibold text-indigo-700 hover:bg-indigo-100 sm:self-center"
-            >
-              <ClipboardList className="h-3.5 w-3.5" />
-              Insert Sample RN Description
-            </button>
+
           </div>
 
           {errors.description && (
@@ -1245,16 +1063,6 @@ export const CreateVacancyPage: React.FC<CreateVacancyPageProps> = ({
             />
           </div>
 
-          <div className="mt-5 flex items-start gap-2.5 rounded-xl border border-amber-200/80 bg-amber-50/60 px-4 py-3 text-xs text-amber-900">
-            <FlaskConical className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
-            <span>
-              <strong>Prototype Note:</strong> Clicking{' '}
-              <em>Extract Requirements with AI</em> runs a simulated frontend
-              extraction to demonstrate structured requirement review. No live
-              external AI API is called.
-            </span>
-          </div>
-
           <div className="mt-7 flex flex-col-reverse items-stretch justify-between gap-3 border-t border-slate-100 pt-5 sm:flex-row sm:items-center">
             <button
               type="button"
@@ -1268,20 +1076,43 @@ export const CreateVacancyPage: React.FC<CreateVacancyPageProps> = ({
               Back to Vacancy Info
             </button>
 
-            <button
-              type="submit"
-              className="inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-indigo-600 to-blue-600 px-6 py-3 text-sm font-semibold text-white shadow-sm transition-all hover:from-indigo-700 hover:to-blue-700 hover:shadow-md focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2"
-            >
-              <Sparkles className="h-4 w-4" />
-              Extract Requirements with AI
-              <ArrowRight className="h-4 w-4" />
-            </button>
+            <div className="flex flex-wrap items-center gap-2.5">
+              <button
+                type="button"
+                onClick={() => {
+                  setRequirements((prev) =>
+                    prev ?? {
+                      education: [],
+                      experience: [],
+                      skills: [],
+                      certifications: [],
+                      responsibilities: [description.trim() || 'Core role responsibilities'],
+                      otherQualifications: [],
+                    }
+                  );
+                  setErrors({});
+                  setStage('review');
+                  window.scrollTo({ top: 0, behavior: 'smooth' });
+                }}
+                className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+              >
+                {editingVacancy ? 'Review Existing Criteria' : 'Enter Criteria Manually'}
+              </button>
+              <button
+                type="submit"
+                className="inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-indigo-600 to-blue-600 px-6 py-3 text-sm font-semibold text-white shadow-sm transition-all hover:from-indigo-700 hover:to-blue-700 hover:shadow-md focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2"
+              >
+                <Sparkles className="h-4 w-4" />
+                Extract Requirements with AI
+                <ArrowRight className="h-4 w-4" />
+              </button>
+            </div>
           </div>
         </form>
       )}
 
       {/* ===================================================================== */}
-      {/* STEP 3 — SIMULATED AI EXTRACTION                                      */}
+      {/* STEP 3 — BACKEND REQUIREMENT EXTRACTION                               */}
       {/* ===================================================================== */}
       {stage === 'extracting' && (
         <section
@@ -1294,16 +1125,16 @@ export const CreateVacancyPage: React.FC<CreateVacancyPageProps> = ({
             </div>
 
             <div className="mt-4 inline-flex items-center gap-1.5 rounded-full bg-amber-50 px-3 py-1 text-xs font-semibold text-amber-800 ring-1 ring-amber-200">
-              <FlaskConical className="h-3.5 w-3.5" />
-              Simulated AI Requirement Extraction (Prototype)
+              <ShieldCheck className="h-3.5 w-3.5" />
+              Extracting with backend service
             </div>
 
             <h2 className="mt-3 font-display text-2xl font-extrabold text-slate-900">
               Extracting requirements for {info.title}
             </h2>
             <p className="mt-1.5 text-sm text-slate-600">
-              Simulating structured parsing of education, experience, mandatory
-              vs. preferred skills, certifications, and responsibilities.
+              Preparing requirements for review. Results are validated and
+              labeled with their extraction source.
             </p>
           </div>
 
@@ -1391,6 +1222,14 @@ export const CreateVacancyPage: React.FC<CreateVacancyPageProps> = ({
                   eligibility) or{' '}
                   <strong className="text-amber-700">Preferred</strong>{' '}
                   (nice-to-have fit).
+                </p>
+                <p className="mt-2 text-xs font-semibold text-slate-700">
+                  Extraction source:{' '}
+                  {requirements.extractionSource === 'gemini'
+                    ? 'Gemini'
+                    : requirements.extractionSource === 'heuristic'
+                      ? 'Local heuristic'
+                      : 'Existing or manually entered criteria'}
                 </p>
               </div>
 
@@ -2163,11 +2002,21 @@ export const CreateVacancyPage: React.FC<CreateVacancyPageProps> = ({
           <div className="mt-5 flex items-start gap-2.5 rounded-xl border border-indigo-100 bg-indigo-50/60 px-4 py-3 text-xs text-indigo-900">
             <FileCheck2 className="mt-0.5 h-4 w-4 shrink-0 text-indigo-600" />
             <span>
-              Publishing adds this vacancy to <strong>Manage Vacancies</strong>,
-              makes it visible in <strong>Job Seeker Recommendations</strong>,
-              and enables illustrative candidate matching across the prototype.
+              Publishing saves this vacancy to your organization&apos;s database,
+              adds it to <strong>Manage Vacancies</strong>, and makes it visible
+              in <strong>Job Seeker Recommendations</strong>.
             </span>
           </div>
+
+          {errors.submit && (
+            <div
+              role="alert"
+              className="mt-4 flex items-start gap-2.5 rounded-xl border border-red-200 bg-red-50/90 px-4 py-3 text-xs font-medium text-red-800"
+            >
+              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-600" />
+              <span>{errors.submit}</span>
+            </div>
+          )}
 
           {/* Preview Actions */}
           <div className="mt-7 flex flex-col-reverse items-stretch justify-between gap-3 border-t border-slate-100 pt-6 sm:flex-row sm:items-center">
@@ -2245,7 +2094,7 @@ export const CreateVacancyPage: React.FC<CreateVacancyPageProps> = ({
 
           <p className="mx-auto mt-2.5 max-w-lg text-sm leading-relaxed text-slate-600">
             {savedResult.mode === 'publish'
-              ? `Your vacancy at ${savedResult.vacancy.organization} has been added to Manage Vacancies, published to Job Seeker job recommendations, and enabled for illustrative candidate matching.`
+              ? `Your vacancy at ${savedResult.vacancy.organization} has been added to Manage Vacancies and published to Job Seeker recommendations.`
               : `Your draft vacancy at ${savedResult.vacancy.organization} is saved in Manage Vacancies and will remain hidden from Job Seekers until published.`}
           </p>
 

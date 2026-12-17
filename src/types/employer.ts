@@ -1,3 +1,5 @@
+import { JobMatchExplanation } from './jobSeeker.js';
+
 export type EmployerDestinationRoute =
   | 'overview'
   | 'organization-profile'
@@ -19,6 +21,7 @@ export interface VacancyRequirementItem {
 }
 
 export interface ExtractedVacancyRequirements {
+  extractionSource?: 'gemini' | 'heuristic';
   education: VacancyRequirementItem[];
   experience: VacancyRequirementItem[];
   skills: VacancyRequirementItem[];
@@ -27,8 +30,29 @@ export interface ExtractedVacancyRequirements {
   otherQualifications: VacancyRequirementItem[];
 }
 
+export interface EmployerOrganizationProfile {
+  id: string;
+  name: string;
+  type: string;
+  location: string;
+  departments: string[];
+  accreditation: string;
+  primaryRecruiter: string;
+  contactEmail: string;
+  summary: string;
+}
+
+export interface ScheduledInterviewResult {
+  interviewId: number;
+  roundNumber: number;
+  scheduledAt: string;
+  meetingLink: string | null;
+  status: string;
+}
+
 export interface EmployerVacancyItem {
   id: string;
+  vacancyId?: number;
   title: string;
   department: string;
   organization?: string;
@@ -46,16 +70,24 @@ export interface EmployerVacancyItem {
   postedAgo: string;
 }
 
+export interface EmployerCandidateVacancyMatch {
+  vacancyId: string;
+  vacancyTitle: string;
+  matchScore: number;
+  matchExplanation: JobMatchExplanation;
+}
+
 export interface EmployerCandidateItem {
   id: string;
   name: string;
   professionalTitle: string;
   experience: string;
-  location: string;
   skills: string[];
   matchScore: number;
-  availability: string;
-  verifiedCredentials: string;
+  bestVacancyId?: string;
+  bestVacancyTitle?: string;
+  matchExplanation?: JobMatchExplanation;
+  vacancyMatches?: EmployerCandidateVacancyMatch[];
 }
 
 export type EmployerApplicationStatus =
@@ -64,6 +96,9 @@ export type EmployerApplicationStatus =
   | 'Shortlisted'
   | 'Interview Scheduled'
   | 'Offer Extended'
+  | 'Hired'
+  | 'Rejected'
+  | 'Withdrawn'
   | 'New Application';
 
 export interface EmployerApplicationItem {

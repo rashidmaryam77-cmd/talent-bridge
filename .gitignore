@@ -1,0 +1,41 @@
+# Dependencies
+node_modules/
+
+# Build files
+dist/
+build/
+.vite/
+
+# Environment variables and secrets
+.env
+.env.*
+!.env.example
+
+# Local database files
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+
+# Python
+.venv/
+venv/
+__pycache__/
+*.pyc
+
+# Logs
+*.log
+
+# System files
+.DS_Store
+Thumbs.db
+
+# Testing output
+coverage/
+test-results/
+playwright-report/
+__pycache__/
+*.tsbuildinfo
+*.zip

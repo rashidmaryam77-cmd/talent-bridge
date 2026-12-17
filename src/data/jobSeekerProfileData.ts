@@ -3,113 +3,40 @@ import {
   ProfileCompletenessResult,
   SeekerNotification,
   UploadedCvSummary,
-} from '../types/jobSeeker';
+} from '../types/jobSeeker.js';
+import { getUserScopedStorageKey } from './userScopedStorage.js';
 
 export const SEEKER_PROFILE_STORAGE_KEY = 'talentbridge_seeker_profile_v1';
 export const SEEKER_CV_STORAGE_KEY = 'talentbridge_seeker_cv_summary_v1';
 
 export const INITIAL_JOB_SEEKER_PROFILE: JobSeekerProfile = {
+  isDiscoverable: false,
   personal: {
-    fullName: 'Sarah Ahmed',
-    email: 'sarah.ahmed@talentbridge.demo',
-    phone: '+92 300 5128490',
-    location: 'Islamabad, Pakistan',
-    headline:
-      'Registered Nurse specializing in Acute Patient Care, Clinical Assessment & Emergency Nursing',
+    fullName: '',
+    email: '',
+    phone: '',
+    location: '',
+    headline: '',
     avatarDataUrl: null,
   },
   professional: {
-    currentJobTitle: 'Registered Nurse',
-    professionalField: 'Healthcare & Nursing',
-    yearsOfExperience: '3',
+    currentJobTitle: '',
+    professionalField: '',
+    yearsOfExperience: '',
     employmentStatus: 'Employed — Open to Opportunities',
-    preferredJobType: 'Full-time',
+    preferredJobType: '',
   },
-  education: [
-    {
-      id: 'edu-1',
-      degree: 'Bachelor of Science in Nursing (BSN)',
-      institution: 'Shifa College of Nursing, Islamabad',
-      fieldOfStudy: 'Nursing & Clinical Sciences',
-      graduationYear: '2023',
-    },
-  ],
-  experience: [
-    {
-      id: 'exp-1',
-      jobTitle: 'Registered Nurse',
-      organization: 'Al-Shifa Specialty Hospital, Islamabad',
-      startDate: '2023-06',
-      endDate: '',
-      isCurrent: true,
-      responsibilities:
-        'Provide direct acute inpatient care, conduct clinical assessments, administer prescribed IV and oral medications safely, and coordinate emergency ward triage with attending physicians.',
-    },
-  ],
-  skills: [
-    'Patient Care',
-    'Clinical Assessment',
-    'Emergency Nursing',
-    'Medication Administration',
-  ],
-  certifications: [
-    {
-      id: 'cert-1',
-      name: 'Registered Nurse License (PNC)',
-      issuingOrganization: 'Pakistan Nursing & Midwifery Council',
-      issueDate: '2023-07',
-    },
-  ],
+  education: [], /* no profile records until loaded from the API */
+  experience: [],
+  skills: [],
+  certifications: [],
   preferences: {
-    preferredLocation: 'Islamabad, Pakistan',
-    preferredField: 'Healthcare & Nursing',
-    preferredEmploymentType: 'Full-time',
+    preferredLocation: '',
+    preferredField: '',
+    preferredEmploymentType: '',
     expectedSalary: '',
   },
 };
-
-export const INITIAL_SEEKER_NOTIFICATIONS: SeekerNotification[] = [
-  {
-    id: 'notif-1',
-    title: 'New 95% AI Job Match',
-    message:
-      'Registered Nurse at City General Hospital closely matches your Patient Care and Clinical Assessment experience.',
-    timestamp: '20 mins ago',
-    category: 'match',
-    unread: true,
-    targetRoute: 'recommended-jobs',
-  },
-  {
-    id: 'notif-2',
-    title: 'Application Under Review',
-    message:
-      'MedCare Hospital recruitment team is reviewing your application for Clinical Nurse.',
-    timestamp: '3 hours ago',
-    category: 'application',
-    unread: true,
-    targetRoute: 'applications',
-  },
-  {
-    id: 'notif-3',
-    title: 'Complete Your Profile Preferences',
-    message:
-      'Adding expected salary, a profile photo, and additional clinical certifications boosts AI match clarity.',
-    timestamp: 'Yesterday',
-    category: 'profile',
-    unread: false,
-    targetRoute: 'profile',
-  },
-];
-
-export const PROFESSIONAL_FIELD_OPTIONS = [
-  'Healthcare & Nursing',
-  'Software & Technology',
-  'Engineering',
-  'Data & AI',
-  'Business & Finance',
-  'Education & Academia',
-  'Other',
-];
 
 export const EMPLOYMENT_STATUS_OPTIONS = [
   'Actively Seeking',
@@ -222,9 +149,11 @@ export const calculateProfileCompleteness = (
   };
 };
 
-export const loadStoredSeekerProfile = (): JobSeekerProfile => {
+export const loadStoredSeekerProfile = (userId?: string): JobSeekerProfile => {
   try {
-    const raw = window.sessionStorage.getItem(SEEKER_PROFILE_STORAGE_KEY);
+    const key = getUserScopedStorageKey(SEEKER_PROFILE_STORAGE_KEY, userId);
+    if (!key) return INITIAL_JOB_SEEKER_PROFILE;
+    const raw = window.sessionStorage.getItem(key);
     if (!raw) return INITIAL_JOB_SEEKER_PROFILE;
     const parsed = JSON.parse(raw) as JobSeekerProfile;
     if (
@@ -245,10 +174,12 @@ export const loadStoredSeekerProfile = (): JobSeekerProfile => {
   return INITIAL_JOB_SEEKER_PROFILE;
 };
 
-export const saveStoredSeekerProfile = (profile: JobSeekerProfile) => {
+export const saveStoredSeekerProfile = (profile: JobSeekerProfile, userId?: string) => {
   try {
+    const key = getUserScopedStorageKey(SEEKER_PROFILE_STORAGE_KEY, userId);
+    if (!key) return;
     window.sessionStorage.setItem(
-      SEEKER_PROFILE_STORAGE_KEY,
+      key,
       JSON.stringify(profile)
     );
   } catch {
@@ -256,9 +187,11 @@ export const saveStoredSeekerProfile = (profile: JobSeekerProfile) => {
   }
 };
 
-export const loadStoredCvSummary = (): UploadedCvSummary | null => {
+export const loadStoredCvSummary = (userId?: string): UploadedCvSummary | null => {
   try {
-    const raw = window.sessionStorage.getItem(SEEKER_CV_STORAGE_KEY);
+    const key = getUserScopedStorageKey(SEEKER_CV_STORAGE_KEY, userId);
+    if (!key) return null;
+    const raw = window.sessionStorage.getItem(key);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as UploadedCvSummary;
     if (parsed && typeof parsed.fileName === 'string') {
@@ -270,12 +203,15 @@ export const loadStoredCvSummary = (): UploadedCvSummary | null => {
   return null;
 };
 
-export const saveStoredCvSummary = (summary: UploadedCvSummary) => {
+export const saveStoredCvSummary = (summary: UploadedCvSummary | null, userId?: string) => {
   try {
-    window.sessionStorage.setItem(
-      SEEKER_CV_STORAGE_KEY,
-      JSON.stringify(summary)
-    );
+    const key = getUserScopedStorageKey(SEEKER_CV_STORAGE_KEY, userId);
+    if (!key) return;
+    if (summary === null) {
+      window.sessionStorage.removeItem(key);
+      return;
+    }
+    window.sessionStorage.setItem(key, JSON.stringify(summary));
   } catch {
     // Ignore storage write errors
   }
