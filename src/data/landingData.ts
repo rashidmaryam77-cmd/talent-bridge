@@ -2,7 +2,7 @@ import {
   CandidatePipelineItem,
   Opportunity,
   WorkflowStep,
-} from '../types/landing';
+} from '../types/landing.js';
 
 export const HERO_MATCH_SCENARIOS = [
   {

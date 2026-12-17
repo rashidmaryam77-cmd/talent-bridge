@@ -3,29 +3,21 @@ import {
   AlertCircle,
   ArrowLeft,
   ArrowRight,
-  Briefcase,
-  Building2,
   CheckCircle2,
   Eye,
   EyeOff,
   FileCheck2,
-  FlaskConical,
-  KeyRound,
   Loader2,
   Lock,
   Mail,
-  Shield,
   ShieldCheck,
   Sparkles,
   UserCheck,
 } from 'lucide-react';
 import { BrandLogo } from '../components/BrandLogo';
-import {
-  DEFAULT_PROTOTYPE_ACCOUNTS,
-  loadAllPrototypeAccounts,
-  MockPrototypeAccount,
-} from '../data/mockUsersData';
-import { AuthenticatedUser, UserRole } from '../types/auth';
+import { ApiError } from '../services/api';
+import { loginUser } from '../services/authService';
+import { AuthenticatedUser } from '../types/auth';
 import { PlaceholderAction } from '../types/landing';
 
 interface LoginPageProps {
@@ -45,30 +37,6 @@ interface LoginFormErrors {
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const REMEMBERED_EMAIL_STORAGE_KEY = 'talentbridge_remembered_email';
 
-const PROTOTYPE_DEMO_ACCOUNTS: MockPrototypeAccount[] =
-  DEFAULT_PROTOTYPE_ACCOUNTS;
-
-const getRoleBadgeClasses = (role: UserRole): string => {
-  switch (role) {
-    case 'job_seeker':
-      return 'bg-indigo-50 text-indigo-700 ring-indigo-200/80';
-    case 'employer':
-      return 'bg-blue-50 text-blue-700 ring-blue-200/80';
-    case 'admin':
-      return 'bg-violet-50 text-violet-700 ring-violet-200/80';
-  }
-};
-
-const getRoleIcon = (role: UserRole) => {
-  switch (role) {
-    case 'job_seeker':
-      return Briefcase;
-    case 'employer':
-      return Building2;
-    case 'admin':
-      return Shield;
-  }
-};
 
 export const LoginPage: React.FC<LoginPageProps> = ({
   onBackToHome,
@@ -140,7 +108,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
     return nextErrors;
   };
 
-  const handleSubmit = (event: React.FormEvent<HTMLFormElement>) => {
+  const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (isLoading || authenticatedUser) return;
 
@@ -155,28 +123,14 @@ export const LoginPage: React.FC<LoginPageProps> = ({
 
     const normalizedEmail = email.trim().toLowerCase();
 
-    // Simulated authentication latency for prototype feedback
-    authTimerRef.current = window.setTimeout(() => {
-      const allAccounts = loadAllPrototypeAccounts();
-      const matchedAccount = allAccounts.find(
-        (account) =>
-          account.email.toLowerCase() === normalizedEmail &&
-          account.password === password
-      );
-
-      if (!matchedAccount) {
-        setIsLoading(false);
-        setErrors({
-          form: 'Invalid email address or password. Please verify your credentials or use one of the prototype demo accounts below.',
-        });
-        return;
-      }
+    try {
+      const response = await loginUser(normalizedEmail, password, rememberMe);
 
       try {
         if (rememberMe) {
           window.localStorage.setItem(
             REMEMBERED_EMAIL_STORAGE_KEY,
-            matchedAccount.email
+            response.user.email
           );
         } else {
           window.localStorage.removeItem(REMEMBERED_EMAIL_STORAGE_KEY);
@@ -185,32 +139,22 @@ export const LoginPage: React.FC<LoginPageProps> = ({
         // Ignore storage restrictions in private browsing environments
       }
 
-      const sessionUser: AuthenticatedUser = {
-        id: matchedAccount.id,
-        fullName: matchedAccount.fullName,
-        email: matchedAccount.email,
-        role: matchedAccount.role,
-        roleLabel: matchedAccount.roleLabel,
-        organizationOrField: matchedAccount.organizationOrField,
-        targetDashboardFile: matchedAccount.targetDashboardFile,
-        targetRoute: matchedAccount.targetRoute,
-      };
-
+      const sessionUser: AuthenticatedUser = response.user;
       setIsLoading(false);
       setAuthenticatedUser(sessionUser);
 
       // Brief confirmation before role-based dashboard redirection
       redirectTimerRef.current = window.setTimeout(() => {
         onLoginSuccess(sessionUser, rememberMe);
-      }, 900);
-    }, 650);
-  };
-
-  const handleFillDemoAccount = (account: MockPrototypeAccount) => {
-    if (isLoading || authenticatedUser) return;
-    setEmail(account.email);
-    setPassword(account.password);
-    setErrors({});
+      }, 500);
+    } catch (err) {
+      setIsLoading(false);
+      const message =
+        err instanceof ApiError
+          ? err.message
+          : 'Unable to sign in right now. Please try again.';
+      setErrors({ form: message });
+    }
   };
 
   const handleForgotPassword = () => {
@@ -219,7 +163,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
       subtitle: 'Temporary Prototype Placeholder',
       targetScreen: '/forgot-password',
       description:
-        'Password recovery and email reset verification are not yet implemented in this frontend prototype. Please sign in using one of the prototype demo credentials provided on the Login page.',
+        'Password recovery and email reset verification are not yet available. Please contact your administrator for help accessing your account.',
       closeLabel: 'Back to Login',
     });
   };
@@ -419,7 +363,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
         </div>
       </aside>
 
-      {/* RIGHT PANEL — Login Form & Prototype Demo Credentials */}
+      {/* RIGHT PANEL — Login Form */}
       <main className="bg-hero-mesh relative flex flex-1 flex-col justify-between px-4 py-8 sm:px-8 sm:py-10 lg:col-span-7 lg:px-12 xl:col-span-6">
         <div className="bg-subtle-grid pointer-events-none absolute inset-0 opacity-45" />
 
@@ -443,7 +387,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
           </button>
         </div>
 
-        {/* Centered Login Card + Prototype Credentials */}
+        {/* Centered Login Card */}
         <div className="relative z-10 mx-auto my-auto w-full max-w-md py-4 lg:py-8">
           {/* Route protection notice (if redirected from protected dashboard route) */}
           {redirectNotice && !authenticatedUser && (
@@ -691,91 +635,13 @@ export const LoginPage: React.FC<LoginPageProps> = ({
             </div>
           </div>
 
-          {/* Prototype Demo Credentials Card */}
-          <section
-            aria-label="Prototype demo credentials"
-            className="mt-5 rounded-2xl border border-indigo-200/80 bg-white/90 p-4 shadow-soft backdrop-blur-sm sm:p-5"
-          >
-            <div className="flex items-start justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-indigo-50 text-indigo-600">
-                  <FlaskConical className="h-4 w-4" />
-                </div>
-                <div>
-                  <h3 className="font-display text-xs font-bold tracking-wide text-slate-900 uppercase">
-                    Prototype Demo Credentials
-                  </h3>
-                  <p className="text-[11px] text-slate-500">
-                    Simulated authentication — role is determined by account
-                  </p>
-                </div>
-              </div>
-              <span className="shrink-0 whitespace-nowrap rounded-full bg-amber-50 px-2.5 py-0.5 text-[10px] font-semibold text-amber-700 ring-1 ring-amber-200">
-                Prototype Only
-              </span>
-            </div>
 
-            <div className="mt-3 space-y-2">
-              {PROTOTYPE_DEMO_ACCOUNTS.map((account) => {
-                const RoleIcon = getRoleIcon(account.role);
-                return (
-                  <div
-                    key={account.id}
-                    className="flex flex-col justify-between gap-2 rounded-xl border border-slate-200/80 bg-slate-50/80 px-3 py-2.5 transition-colors hover:border-indigo-200 hover:bg-white sm:flex-row sm:items-center"
-                  >
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-2">
-                        <span
-                          className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-semibold ring-1 ${getRoleBadgeClasses(
-                            account.role
-                          )}`}
-                        >
-                          <RoleIcon className="h-3 w-3" />
-                          {account.roleLabel}
-                        </span>
-                        <span className="truncate text-[11px] text-slate-500">
-                          → {account.targetDashboardFile.replace('.tsx', '')}
-                        </span>
-                      </div>
-                      <div className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 font-mono text-[11px] text-slate-700">
-                        <span className="truncate">{account.email}</span>
-                        <span className="text-slate-300" aria-hidden="true">
-                          |
-                        </span>
-                        <span className="inline-flex items-center gap-1 text-slate-600">
-                          <KeyRound className="h-3 w-3 text-slate-400" />
-                          {account.password}
-                        </span>
-                      </div>
-                    </div>
-
-                    <button
-                      type="button"
-                      onClick={() => handleFillDemoAccount(account)}
-                      disabled={isLoading || Boolean(authenticatedUser)}
-                      className="shrink-0 self-start rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-indigo-700 shadow-sm transition-colors hover:border-indigo-300 hover:bg-indigo-50 focus:outline-none focus:ring-2 focus:ring-indigo-500 disabled:opacity-50 sm:self-center"
-                    >
-                      Use
-                    </button>
-                  </div>
-                );
-              })}
-            </div>
-
-            <p className="mt-3 text-[11px] leading-relaxed text-slate-500">
-              Click <strong className="font-semibold text-slate-700">Use</strong>{' '}
-              to populate the form, then click{' '}
-              <strong className="font-semibold text-slate-700">Login</strong>.
-              These demo accounts are placeholders for prototype testing and
-              will be replaced by real backend authentication.
-            </p>
-          </section>
         </div>
 
         {/* Subtle Footer Note */}
         <div className="relative z-10 mx-auto mt-4 flex w-full max-w-md items-center justify-between text-xs text-slate-500">
           <span>&copy; {new Date().getFullYear()} TalentBridge AI</span>
-          <span>Screen 3 — Login Prototype</span>
+          <span>Screen 3 — Login</span>
         </div>
       </main>
     </div>

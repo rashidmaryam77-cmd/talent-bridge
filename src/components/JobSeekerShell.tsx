@@ -16,11 +16,14 @@ import {
   X,
 } from 'lucide-react';
 import { BrandLogo } from './BrandLogo';
-import { PROTOTYPE_JOB_LISTINGS } from '../data/jobListingsData';
 import {
   getUserInitials,
-  INITIAL_SEEKER_NOTIFICATIONS,
 } from '../data/jobSeekerProfileData';
+import {
+  fetchNotifications,
+  markAllNotificationsReadApi,
+  markNotificationReadApi,
+} from '../services/notificationsService';
 import { AuthenticatedUser } from '../types/auth';
 import {
   JobSeekerProfile,
@@ -50,14 +53,27 @@ interface JobSeekerShellProps {
   children: React.ReactNode;
 }
 
+function getNotificationCategory(eventType: string): SeekerNotification['category'] {
+  switch (eventType.trim().toUpperCase()) {
+    case 'APPLICATION_SUBMITTED':
+    case 'APPLICATION_STATUS_UPDATED':
+    case 'INTERVIEW_SCHEDULED':
+      return 'application';
+    case 'CV_PARSED':
+      return 'profile';
+    default:
+      return 'match';
+  }
+}
+
 export const JobSeekerShell: React.FC<JobSeekerShellProps> = ({
   activeRoute,
   user,
   profile,
   headerTitle,
   headerSubtitle,
-  recommendedJobsCount = PROTOTYPE_JOB_LISTINGS.length,
-  applicationsCount = 3,
+  recommendedJobsCount = 0,
+  applicationsCount = 0,
   searchQuery,
   onSearchChange,
   onSearchSubmit,
@@ -73,9 +89,45 @@ export const JobSeekerShell: React.FC<JobSeekerShellProps> = ({
   const userInitials = getUserInitials(displayName);
 
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
-  const [notifications, setNotifications] = useState<SeekerNotification[]>(
-    INITIAL_SEEKER_NOTIFICATIONS
-  );
+  const [notifications, setNotifications] = useState<SeekerNotification[]>([]);
+  const [notificationsLoaded, setNotificationsLoaded] = useState(false);
+  const [notificationsError, setNotificationsError] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    setNotifications([]);
+    setNotificationsLoaded(false);
+    setNotificationsError(false);
+    fetchNotifications()
+      .then((items) => {
+        if (cancelled) return;
+        const mapped: SeekerNotification[] = items.map((n) => ({
+          id: n.id,
+          title: n.title,
+          message: n.message,
+          timestamp: n.timestamp,
+          unread: n.unread,
+          category: getNotificationCategory(n.eventType),
+          targetRoute: (
+            n.targetRoute === 'applications' ||
+            n.targetRoute === 'cv' ||
+            n.targetRoute === 'recommended-jobs' ||
+            n.targetRoute === 'profile' ||
+            n.targetRoute === 'overview'
+              ? n.targetRoute
+              : 'recommended-jobs'
+          ) as SeekerDestinationRoute,
+        }));
+        setNotifications(mapped);
+        setNotificationsLoaded(true);
+      })
+      .catch(() => {
+        if (!cancelled) setNotificationsError(true);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [user.userId]);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [avatarMenuOpen, setAvatarMenuOpen] = useState(false);
   const [localSearch, setLocalSearch] = useState('');
@@ -136,12 +188,22 @@ export const JobSeekerShell: React.FC<JobSeekerShellProps> = ({
     setNotifications((prev) =>
       prev.map((item) => ({ ...item, unread: false }))
     );
+    if (notificationsLoaded) {
+      markAllNotificationsReadApi().catch(() => {
+        // Ignore transient network failure
+      });
+    }
   };
 
   const handleNotificationClick = (item: SeekerNotification) => {
     setNotifications((prev) =>
       prev.map((n) => (n.id === item.id ? { ...n, unread: false } : n))
     );
+    if (notificationsLoaded && item.unread) {
+      markNotificationReadApi(item.id).catch(() => {
+        // Ignore transient network failure
+      });
+    }
     setNotificationsOpen(false);
     onNavigate(item.targetRoute);
   };
@@ -485,40 +547,54 @@ export const JobSeekerShell: React.FC<JobSeekerShellProps> = ({
                     </div>
 
                     <div className="max-h-80 divide-y divide-slate-100 overflow-y-auto">
-                      {notifications.map((item) => (
-                        <button
-                          key={item.id}
-                          type="button"
-                          onClick={() => handleNotificationClick(item)}
-                          className={`flex w-full items-start gap-3 px-4 py-3.5 text-left transition-colors hover:bg-slate-50 ${
-                            item.unread ? 'bg-indigo-50/35' : 'bg-white'
-                          }`}
-                        >
-                          <span
-                            className={`mt-1 h-2 w-2 shrink-0 rounded-full ${
-                              item.unread ? 'bg-indigo-600' : 'bg-slate-300'
+                      {notifications.length === 0 ? (
+                        <div className="px-4 py-6 text-center text-xs text-slate-500">
+                          {notificationsError
+                            ? 'Notifications could not be loaded. Try again later.'
+                            : notificationsLoaded
+                              ? 'No notifications yet. Application and match alerts will appear here.'
+                              : 'Loading notifications…'}
+                        </div>
+                      ) : (
+                        notifications.map((item) => (
+                          <button
+                            key={item.id}
+                            type="button"
+                            onClick={() => handleNotificationClick(item)}
+                            className={`flex w-full items-start gap-3 px-4 py-3.5 text-left transition-colors hover:bg-slate-50 ${
+                              item.unread ? 'bg-indigo-50/35' : 'bg-white'
                             }`}
-                          />
-                          <div className="min-w-0 flex-1">
-                            <div className="flex items-center justify-between gap-2">
-                              <p className="truncate text-xs font-bold text-slate-900">
-                                {item.title}
+                          >
+                            <span
+                              className={`mt-1 h-2 w-2 shrink-0 rounded-full ${
+                                item.unread ? 'bg-indigo-600' : 'bg-slate-300'
+                              }`}
+                            />
+                            <div className="min-w-0 flex-1">
+                              <div className="flex items-center justify-between gap-2">
+                                <p className="truncate text-xs font-bold text-slate-900">
+                                  {item.title}
+                                </p>
+                                <span className="shrink-0 text-[10px] text-slate-400">
+                                  {item.timestamp}
+                                </span>
+                              </div>
+                              <p className="mt-1 text-xs leading-relaxed text-slate-600">
+                                {item.message}
                               </p>
-                              <span className="shrink-0 text-[10px] text-slate-400">
-                                {item.timestamp}
-                              </span>
                             </div>
-                            <p className="mt-1 text-xs leading-relaxed text-slate-600">
-                              {item.message}
-                            </p>
-                          </div>
-                        </button>
-                      ))}
+                          </button>
+                        ))
+                      )}
                     </div>
 
                     <div className="flex items-center justify-between border-t border-slate-100 bg-slate-50/70 px-4 py-2.5 text-xs">
                       <span className="text-slate-500">
-                        Prototype notification feed
+                        {notificationsError
+                          ? 'Notification service unavailable'
+                          : notificationsLoaded
+                            ? 'Live notification feed'
+                            : 'Loading notifications'}
                       </span>
                       <button
                         type="button"

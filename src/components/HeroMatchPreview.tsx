@@ -32,7 +32,7 @@ export const HeroMatchPreview: React.FC = () => {
           <div className="flex items-center gap-2">
             <span className="inline-flex h-2.5 w-2.5 rounded-full bg-emerald-500" />
             <span className="text-xs font-semibold tracking-wide text-slate-700 uppercase">
-              Live AI Match Explanation Preview
+              Illustrative Match Explanation Preview
             </span>
           </div>
           <div className="inline-flex rounded-lg border border-slate-200 bg-white p-0.5">

@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from typing import TYPE_CHECKING, Optional
 
-from sqlalchemy import DateTime, ForeignKey, Integer, Text, func
+from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, Text, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from backend.database.connection import Base
@@ -19,6 +19,7 @@ if TYPE_CHECKING:
     from backend.database.models.match import Match
     from backend.database.models.profile_preferred_field import ProfilePreferredField
     from backend.database.models.profile_skill import ProfileSkill
+    from backend.database.models.saved_job import SavedJob
     from backend.database.models.user import User
 
 
@@ -50,6 +51,14 @@ class JobSeekerProfile(Base):
 
     # Professional name displayed on the job seeker profile.
     full_name: Mapped[str] = mapped_column(Text, nullable=False)
+
+    # Candidates remain private until they explicitly enable employer discovery.
+    isDiscoverable: Mapped[bool] = mapped_column(
+        Boolean,
+        default=False,
+        server_default='0',
+        nullable=False,
+    )
 
     # Optional stated location and summary details.
     location: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
@@ -109,5 +118,9 @@ class JobSeekerProfile(Base):
     )
     applications: Mapped[list["Application"]] = relationship(
         "Application",
+        back_populates="profile",
+    )
+    saved_jobs: Mapped[list["SavedJob"]] = relationship(
+        "SavedJob",
         back_populates="profile",
     )

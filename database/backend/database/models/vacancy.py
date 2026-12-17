@@ -15,6 +15,7 @@ if TYPE_CHECKING:
     from backend.database.models.match import Match
     from backend.database.models.organization import Organization
     from backend.database.models.professional_field import ProfessionalField
+    from backend.database.models.saved_job import SavedJob
     from backend.database.models.vacancy_requirement import VacancyRequirement
 
 
@@ -97,5 +98,9 @@ class Vacancy(Base):
     )
     applications: Mapped[list["Application"]] = relationship(
         "Application",
+        back_populates="vacancy",
+    )
+    saved_jobs: Mapped[list["SavedJob"]] = relationship(
+        "SavedJob",
         back_populates="vacancy",
     )

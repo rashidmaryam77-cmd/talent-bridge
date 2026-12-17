@@ -1,11 +1,15 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
+  AlertTriangle,
   ArrowLeft,
   Banknote,
   Briefcase,
   Building2,
+  Calendar,
   CheckCircle2,
+  Edit3,
   Layers,
+  Loader2,
   LogOut,
   MapPin,
   Shield,
@@ -30,38 +34,89 @@ import { CVUploadPage } from './pages/CVUploadPage';
 import { RecommendedJobsPage } from './pages/RecommendedJobsPage';
 import { EmployerDashboard } from './pages/EmployerDashboard';
 import { CreateVacancyPage } from './pages/CreateVacancyPage';
+import { AdminDashboard } from './pages/AdminDashboard';
 import {
-  convertVacancyToJobListing,
-  loadStoredEmployerVacancies,
-  loadStoredJobListings,
   saveStoredEmployerVacancies,
   saveStoredJobListings,
 } from './data/employerVacanciesData';
 import {
-  loadStoredSavedJobIds,
   saveStoredSavedJobIds,
 } from './data/jobListingsData';
 import {
-  loadStoredCvSummary,
-  loadStoredSeekerProfile,
+  INITIAL_JOB_SEEKER_PROFILE,
   saveStoredCvSummary,
   saveStoredSeekerProfile,
 } from './data/jobSeekerProfileData';
 import {
-  buildRecommendedCandidates,
-  loadStoredSharedApplications,
   saveStoredSharedApplications,
-  SHARED_ORGANIZATION_PROFILE,
   SHARED_RECRUITMENT_STATUSES,
   SharedApplicationRecord,
   SharedRecruitmentStatus,
 } from './data/sharedApplicationsData';
 import { AuthenticatedUser, UserRole } from './types/auth';
 import {
+  applyToVacancyApi,
+  fetchMyApplications,
+  withdrawApplicationApi,
+} from './services/applicationsService';
+import { SESSION_EXPIRED_EVENT } from './services/api';
+import {
+  changePasswordApi,
+  fetchCurrentUser,
+  logoutUser,
+} from './services/authService';
+import {
+  createAdminFieldApi,
+  createAdminUserApi,
+  deactivateAdminOrganizationApi,
+  deactivateAdminFieldApi,
+  fetchAdminOverview,
+  updateAdminFieldApi,
+  updateAdminOrganizationApi,
+  updateAdminUserApi,
+  updateAdminUserRoleApi,
+  updateAdminUserStatusApi,
+} from './services/adminService';
+import { confirmCvProfile, deleteCvApi, fetchSavedCv } from './services/cvService';
+import {
+  createEmployerVacancyApi,
+  EmployerApplicationDetailsResponse,
+  fetchEmployerApplicationDetails,
+  fetchEmployerOverview,
+  scheduleEmployerInterviewApi,
+  ScheduleInterviewPayload,
+  updateEmployerApplicationStatusApi,
+  updateEmployerOrganizationApi,
+  updateEmployerVacancyApi,
+  updateEmployerVacancyStatusApi,
+  UpdateOrganizationPayload,
+} from './services/employerService';
+import { fetchSeekerJobs, toggleSaveJobApi } from './services/jobsService';
+import {
+  deleteMyProfile,
+  fetchMyProfile,
+  updateMyDiscoverability,
+  updateMyProfile,
+} from './services/profileService';
+import {
+  AdminAccountStatus,
+  AdminCreateUserInput,
+  AdminOrganizationInput,
+  AdminAuditEventItem,
+  AdminOrganizationItem,
+  AdminProfessionalFieldItem,
+  AdminStatsSummary,
+  AdminUserIdentityInput,
+  AdminUserItem,
+} from './types/admin';
+import {
   EmployerCandidateItem,
   EmployerDestinationRoute,
   EmployerNavigationContext,
+  EmployerOrganizationProfile,
   EmployerVacancyItem,
+  EmployerVacancyStatus,
+  ScheduledInterviewResult,
 } from './types/employer';
 import {
   JobSeekerProfile,
@@ -103,12 +158,10 @@ type ScreenRoute =
   | SeekerPlaceholderScreenRoute
   | EmployerPlaceholderScreenRoute;
 
-const SESSION_STORAGE_KEY = 'talentbridge_prototype_session';
-
 const ROLE_TO_DASHBOARD_ROUTE: Record<UserRole, DashboardScreenRoute> = {
-  job_seeker: 'dashboard-job-seeker',
-  employer: 'dashboard-employer',
-  admin: 'dashboard-admin',
+  JOB_SEEKER: 'dashboard-job-seeker',
+  EMPLOYER: 'dashboard-employer',
+  ADMIN: 'dashboard-admin',
 };
 
 const DASHBOARD_ROUTE_TO_HASH: Record<DashboardScreenRoute, string> = {
@@ -118,9 +171,9 @@ const DASHBOARD_ROUTE_TO_HASH: Record<DashboardScreenRoute, string> = {
 };
 
 const DASHBOARD_ROUTE_TO_ROLE: Record<DashboardScreenRoute, UserRole> = {
-  'dashboard-job-seeker': 'job_seeker',
-  'dashboard-employer': 'employer',
-  'dashboard-admin': 'admin',
+  'dashboard-job-seeker': 'JOB_SEEKER',
+  'dashboard-employer': 'EMPLOYER',
+  'dashboard-admin': 'ADMIN',
 };
 
 const SEEKER_PLACEHOLDER_META: Record<
@@ -144,7 +197,7 @@ const SEEKER_PLACEHOLDER_META: Record<
     targetFile: 'CVUploadPage.tsx',
     routeHash: '#/seeker/cv',
     description:
-      'PDF/DOCX CV upload, simulated AI extraction, and extracted qualification review.',
+      'PDF/DOCX CV upload, local heuristic extraction, and qualification review.',
   },
   'seeker-find-jobs': {
     title: 'Find Jobs',
@@ -158,28 +211,28 @@ const SEEKER_PLACEHOLDER_META: Record<
     targetFile: 'RecommendedJobsPage.tsx',
     routeHash: '#/seeker/recommended-jobs',
     description:
-      'Full AI-recommended opportunities list with explainable qualification matching.',
+      'Job recommendations with explainable deterministic qualification matching.',
   },
   'seeker-applications': {
     title: 'My Applications',
     targetFile: 'MyApplicationsPage.tsx',
     routeHash: '#/seeker/applications',
     description:
-      'Track all submitted applications below. Status updates performed by Employers reflect here immediately in this prototype session.',
+      'Track submitted applications and employer status updates here.',
   },
   'seeker-job-details': {
     title: 'Job Details & Match Explanation',
     targetFile: 'JobDetailsPage.tsx',
     routeHash: '#/seeker/jobs/details',
     description:
-      'Review the selected vacancy criteria and submit a simulated application. Full standalone details view will be expanded in JobDetailsPage.tsx.',
+      'Review the selected vacancy criteria and submit an application. A detailed standalone vacancy view is in progress.',
   },
   'seeker-settings': {
     title: 'Account Settings',
     targetFile: 'SettingsPage.tsx',
     routeHash: '#/seeker/settings',
     description:
-      'Account preferences, notification controls, and security settings will be implemented in an upcoming screen.',
+      'Manage your account security and update your password in the database.',
   },
 };
 
@@ -239,7 +292,7 @@ const EMPLOYER_PLACEHOLDER_META: Record<
     targetFile: 'EmployerSettingsPage.tsx',
     routeHash: '#/employer/settings',
     description:
-      'Recruiter account preferences, alert controls, and organization access settings will be implemented in an upcoming screen.',
+      'Manage your recruiter account security and update your password in the database.',
   },
 };
 
@@ -313,55 +366,14 @@ const parseScreenFromHash = (hash: string): ScreenRoute => {
   return 'landing';
 };
 
-const loadStoredSession = (): AuthenticatedUser | null => {
-  try {
-    const raw =
-      window.sessionStorage.getItem(SESSION_STORAGE_KEY) ||
-      window.localStorage.getItem(SESSION_STORAGE_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as AuthenticatedUser;
-    if (
-      parsed &&
-      typeof parsed.email === 'string' &&
-      (parsed.role === 'job_seeker' ||
-        parsed.role === 'employer' ||
-        parsed.role === 'admin')
-    ) {
-      return parsed;
-    }
-  } catch {
-    // Ignore storage read errors
-  }
-  return null;
-};
-
-const saveStoredSession = (user: AuthenticatedUser, rememberMe: boolean) => {
-  try {
-    const serialized = JSON.stringify(user);
-    window.sessionStorage.setItem(SESSION_STORAGE_KEY, serialized);
-    if (rememberMe) {
-      window.localStorage.setItem(SESSION_STORAGE_KEY, serialized);
-    } else {
-      window.localStorage.removeItem(SESSION_STORAGE_KEY);
-    }
-  } catch {
-    // Ignore storage write errors
-  }
-};
-
-const clearStoredSession = () => {
-  try {
-    window.sessionStorage.removeItem(SESSION_STORAGE_KEY);
-    window.localStorage.removeItem(SESSION_STORAGE_KEY);
-  } catch {
-    // Ignore storage errors
-  }
-};
-
 const getSharedStatusBadgeClass = (status: SharedRecruitmentStatus): string => {
   switch (status) {
     case 'Offer Extended':
       return 'bg-emerald-100 text-emerald-800 ring-emerald-300';
+    case 'Hired':
+      return 'bg-emerald-600 text-white ring-emerald-700';
+    case 'Rejected':
+      return 'bg-rose-100 text-rose-800 ring-rose-300';
     case 'Interview Scheduled':
       return 'bg-emerald-50 text-emerald-700 ring-emerald-200';
     case 'Shortlisted':
@@ -370,7 +382,130 @@ const getSharedStatusBadgeClass = (status: SharedRecruitmentStatus): string => {
       return 'bg-blue-50 text-blue-700 ring-blue-200';
     case 'Submitted':
       return 'bg-slate-100 text-slate-700 ring-slate-200';
+    case 'Withdrawn':
+      return 'bg-rose-50 text-rose-700 ring-rose-200';
   }
+};
+
+const AccountPasswordSettingsCard: React.FC<{ user: AuthenticatedUser }> = ({
+  user,
+}) => {
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmNewPassword, setConfirmNewPassword] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [success, setSuccess] = useState<string | null>(null);
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (saving) return;
+    setError(null);
+    setSuccess(null);
+
+    if (newPassword.length < 8) {
+      setError('New password must be at least 8 characters long.');
+      return;
+    }
+    if (newPassword !== confirmNewPassword) {
+      setError('New passwords do not match.');
+      return;
+    }
+
+    setSaving(true);
+    try {
+      await changePasswordApi(currentPassword, newPassword, confirmNewPassword);
+      setCurrentPassword('');
+      setNewPassword('');
+      setConfirmNewPassword('');
+      setSuccess('Password updated and audit logged.');
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : 'Unable to update password.'
+      );
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div className="mt-5 rounded-2xl border border-slate-200/80 bg-slate-50/70 p-4 text-xs">
+      <p className="font-display text-sm font-bold text-slate-900">
+        Security &amp; Password ({user.email})
+      </p>
+      <p className="mt-0.5 text-slate-600">
+        Change your account password. Changes are saved immediately with bcrypt
+        hashing.
+      </p>
+
+      {error && (
+        <div
+          role="alert"
+          className="mt-3 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 font-medium text-rose-800"
+        >
+          {error}
+        </div>
+      )}
+      {success && (
+        <div
+          role="status"
+          className="mt-3 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 font-medium text-emerald-900"
+        >
+          {success}
+        </div>
+      )}
+
+      <form onSubmit={handleSubmit} className="mt-3 grid gap-3 sm:grid-cols-3">
+        <div>
+          <label className="mb-1 block font-semibold text-slate-700">
+            Current Password *
+          </label>
+          <input
+            type="password"
+            required
+            value={currentPassword}
+            onChange={(e) => setCurrentPassword(e.target.value)}
+            className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 focus:border-indigo-500 focus:outline-none"
+          />
+        </div>
+        <div>
+          <label className="mb-1 block font-semibold text-slate-700">
+            New Password *
+          </label>
+          <input
+            type="password"
+            required
+            minLength={8}
+            value={newPassword}
+            onChange={(e) => setNewPassword(e.target.value)}
+            className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 focus:border-indigo-500 focus:outline-none"
+          />
+        </div>
+        <div>
+          <label className="mb-1 block font-semibold text-slate-700">
+            Confirm New Password *
+          </label>
+          <div className="flex gap-2">
+            <input
+              type="password"
+              required
+              minLength={8}
+              value={confirmNewPassword}
+              onChange={(e) => setConfirmNewPassword(e.target.value)}
+              className="min-w-0 flex-1 rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 focus:border-indigo-500 focus:outline-none"
+            />
+            <button
+              type="submit"
+              disabled={saving}
+              className="shrink-0 rounded-xl bg-indigo-600 px-3.5 py-2 font-semibold text-white hover:bg-indigo-700 disabled:opacity-60"
+            >
+              {saving ? 'Saving...' : 'Update'}
+            </button>
+          </div>
+        </div>
+      </form>
+    </div>
+  );
 };
 
 interface TemporaryDashboardRouteViewProps {
@@ -384,9 +519,9 @@ const TemporaryDashboardRouteView: React.FC<
   TemporaryDashboardRouteViewProps
 > = ({ user, accessNotice, onBackToHome, onLogout }) => {
   const RoleIcon =
-    user.role === 'job_seeker'
+    user.role === 'JOB_SEEKER'
       ? Briefcase
-      : user.role === 'employer'
+      : user.role === 'EMPLOYER'
         ? Building2
         : Shield;
 
@@ -527,11 +662,14 @@ interface TemporarySeekerRouteViewProps {
   route: SeekerPlaceholderScreenRoute;
   user: AuthenticatedUser;
   jobListings: RecommendedJobItem[];
+  ineligibleJobs?: RecommendedJobItem[];
   applications: SharedApplicationRecord[];
   context: SeekerNavigationContext | null;
   onBackToDashboard: () => void;
   onBackToRecommendedJobs: () => void;
-  onApplyJob: (job: RecommendedJobItem) => void;
+  onApplyJob: (job: RecommendedJobItem) => Promise<void>;
+  onWithdrawApplication: (applicationId: string) => Promise<void>;
+  onDeleteProfileData?: () => Promise<void>;
   onBackToHome: () => void;
   onLogout: () => void;
 }
@@ -540,24 +678,30 @@ const TemporarySeekerRouteView: React.FC<TemporarySeekerRouteViewProps> = ({
   route,
   user,
   jobListings,
+  ineligibleJobs = [],
   applications,
   context,
   onBackToDashboard,
   onBackToRecommendedJobs,
   onApplyJob,
+  onWithdrawApplication,
+  onDeleteProfileData,
   onBackToHome,
   onLogout,
 }) => {
+  const [actionBusyId, setActionBusyId] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
   const meta = SEEKER_PLACEHOLDER_META[route];
   const hashJobId =
     route === 'seeker-job-details' &&
     window.location.hash.startsWith('#/seeker/jobs/')
       ? window.location.hash.replace('#/seeker/jobs/', '')
       : '';
+  const allAvailableJobs = [...jobListings, ...ineligibleJobs];
   const selectedJob =
     route === 'seeker-job-details'
       ? context?.selectedJob ||
-        (hashJobId ? jobListings.find((j) => j.id === hashJobId) : undefined)
+        (hashJobId ? allAvailableJobs.find((j) => j.id === hashJobId) : undefined)
       : undefined;
 
   const hashAppId =
@@ -576,12 +720,47 @@ const TemporarySeekerRouteView: React.FC<TemporarySeekerRouteViewProps> = ({
   const alreadyApplied = selectedJob
     ? applications.some(
         (app) =>
-          app.jobId === selectedJob.id ||
-          (app.vacancyTitle.toLowerCase() === selectedJob.title.toLowerCase() &&
-            app.organization.toLowerCase() ===
-              selectedJob.organization.toLowerCase())
+          app.status !== 'Withdrawn' &&
+          (app.jobId === selectedJob.id ||
+            (app.vacancyTitle.toLowerCase() === selectedJob.title.toLowerCase() &&
+              app.organization.toLowerCase() ===
+                selectedJob.organization.toLowerCase()))
       )
     : false;
+
+  const handleApplyClick = async () => {
+    if (!selectedJob || actionBusyId) return;
+    setActionError(null);
+    setActionBusyId(selectedJob.id);
+    try {
+      await onApplyJob(selectedJob);
+    } catch (err) {
+      setActionError(
+        err instanceof Error
+          ? err.message
+          : 'Unable to submit application right now.'
+      );
+    } finally {
+      setActionBusyId(null);
+    }
+  };
+
+  const handleWithdrawClick = async (applicationId: string) => {
+    if (actionBusyId) return;
+    setActionError(null);
+    setActionBusyId(applicationId);
+    try {
+      await onWithdrawApplication(applicationId);
+    } catch (err) {
+      setActionError(
+        err instanceof Error
+          ? err.message
+          : 'Unable to withdraw application right now.'
+      );
+    } finally {
+      setActionBusyId(null);
+    }
+  };
 
   return (
     <div className="bg-hero-mesh relative flex min-h-screen flex-col">
@@ -641,62 +820,201 @@ const TemporarySeekerRouteView: React.FC<TemporarySeekerRouteViewProps> = ({
           </p>
 
           {/* Selected Job Context (from View Details) */}
-          {selectedJob && (
-            <div className="mt-5 rounded-2xl border border-indigo-200/80 bg-indigo-50/40 p-5">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div>
-                  <p className="font-display text-base font-bold text-slate-900">
-                    {selectedJob.title}
+          {selectedJob && (() => {
+            const isSelectedJobEligible =
+              selectedJob.matchExplanation.isEligible ??
+              selectedJob.matchExplanation.eligibilityStatus !== 'Not Eligible';
+            const failedMandatoryItems =
+              selectedJob.matchExplanation.criteriaBreakdown.filter(
+                (item) => item.mandatory && item.status !== 'matched'
+              );
+            const fallbackFailedMandatory =
+              selectedJob.matchExplanation.failedMandatoryRequirements ?? [];
+
+            return (
+              <div className="mt-5 space-y-4">
+                <div className="rounded-2xl border border-indigo-200/80 bg-indigo-50/40 p-5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <p className="font-display text-base font-bold text-slate-900">
+                        {selectedJob.title}
+                      </p>
+                      <p className="mt-1 flex flex-wrap items-center gap-2 text-xs text-slate-600">
+                        <span className="inline-flex items-center gap-1 font-semibold text-slate-800">
+                          <Building2 className="h-3.5 w-3.5 text-slate-400" />
+                          {selectedJob.organization}
+                        </span>
+                        <span className="inline-flex items-center gap-1">
+                          <MapPin className="h-3.5 w-3.5 text-slate-400" />
+                          {selectedJob.location}
+                        </span>
+                        <span>• {selectedJob.employmentType}</span>
+                      </p>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span
+                        className={`inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-semibold ring-1 ${
+                          isSelectedJobEligible
+                            ? 'bg-emerald-50 text-emerald-700 ring-emerald-200'
+                            : 'bg-rose-50 text-rose-700 ring-rose-200'
+                        }`}
+                      >
+                        {isSelectedJobEligible ? (
+                          <CheckCircle2 className="h-3.5 w-3.5" />
+                        ) : (
+                          <AlertTriangle className="h-3.5 w-3.5" />
+                        )}
+                        {isSelectedJobEligible
+                          ? `Eligible (${selectedJob.matchExplanation.eligibilityStatus})`
+                          : 'Not Eligible'}
+                      </span>
+                      <span className="inline-flex items-center gap-1 rounded-full bg-indigo-600 px-3 py-1 font-mono text-xs font-bold text-white">
+                        <Sparkles className="h-3.5 w-3.5" />
+                        {selectedJob.matchScore}% Match
+                      </span>
+                    </div>
+                  </div>
+
+                  {selectedJob.salaryRange && (
+                    <p className="mt-2.5 inline-flex items-center gap-1.5 rounded-lg bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-800 ring-1 ring-emerald-200/80">
+                      <Banknote className="h-3.5 w-3.5 text-emerald-600" />
+                      {selectedJob.salaryRange}
+                    </p>
+                  )}
+
+                  <p className="mt-3 text-xs leading-relaxed text-slate-700">
+                    {selectedJob.shortDescription}
                   </p>
-                  <p className="mt-1 flex flex-wrap items-center gap-2 text-xs text-slate-600">
-                    <span className="inline-flex items-center gap-1 font-semibold text-slate-800">
-                      <Building2 className="h-3.5 w-3.5 text-slate-400" />
-                      {selectedJob.organization}
-                    </span>
-                    <span className="inline-flex items-center gap-1">
-                      <MapPin className="h-3.5 w-3.5 text-slate-400" />
-                      {selectedJob.location}
-                    </span>
-                    <span>• {selectedJob.employmentType}</span>
-                  </p>
+
+                  <div className="mt-3.5 flex flex-wrap gap-1.5">
+                    {selectedJob.matchedSkills.map((skill) => (
+                      <span
+                        key={skill}
+                        className="rounded-md bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-800 ring-1 ring-emerald-200/80"
+                      >
+                        Matched: {skill}
+                      </span>
+                    ))}
+                    {selectedJob.missingSkills.map((skill) => (
+                      <span
+                        key={skill}
+                        className="rounded-md bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-900 ring-1 ring-amber-200/80"
+                      >
+                        Missing: {skill}
+                      </span>
+                    ))}
+                  </div>
                 </div>
-                <span className="inline-flex items-center gap-1 rounded-full bg-indigo-600 px-3 py-1 font-mono text-xs font-bold text-white">
-                  <Sparkles className="h-3.5 w-3.5" />
-                  {selectedJob.matchScore}% Match
-                </span>
-              </div>
 
-              {selectedJob.salaryRange && (
-                <p className="mt-2.5 inline-flex items-center gap-1.5 rounded-lg bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-800 ring-1 ring-emerald-200/80">
-                  <Banknote className="h-3.5 w-3.5 text-emerald-600" />
-                  {selectedJob.salaryRange}
-                </p>
-              )}
-
-              <p className="mt-3 text-xs leading-relaxed text-slate-700">
-                {selectedJob.shortDescription}
-              </p>
-
-              <div className="mt-3.5 flex flex-wrap gap-1.5">
-                {selectedJob.matchedSkills.map((skill) => (
-                  <span
-                    key={skill}
-                    className="rounded-md bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-800 ring-1 ring-emerald-200/80"
+                {!isSelectedJobEligible && (
+                  <div
+                    role="alert"
+                    className="rounded-2xl border border-amber-300 bg-amber-50/90 p-4 text-xs text-amber-950"
                   >
-                    Matched: {skill}
-                  </span>
-                ))}
-                {selectedJob.missingSkills.map((skill) => (
-                  <span
-                    key={skill}
-                    className="rounded-md bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-900 ring-1 ring-amber-200/80"
-                  >
-                    Missing: {skill}
-                  </span>
-                ))}
+                    <div className="flex items-start gap-2.5">
+                      <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
+                      <div className="space-y-2">
+                        <p className="font-bold text-amber-950">
+                          Mandatory Requirements Not Fully Met
+                        </p>
+                        <p className="leading-relaxed">
+                          You do not meet all the mandatory requirements for this position. However, you can still submit your application, and the employer may review your profile.
+                        </p>
+                        {(failedMandatoryItems.length > 0 ||
+                          fallbackFailedMandatory.length > 0) && (
+                          <div>
+                            <p className="font-semibold text-rose-900">
+                              Missing or unverified mandatory requirements:
+                            </p>
+                            <ul className="mt-1.5 space-y-1">
+                              {failedMandatoryItems.length > 0
+                                ? failedMandatoryItems.map((item) => (
+                                    <li
+                                      key={item.label}
+                                      className="flex flex-wrap items-center gap-1.5"
+                                    >
+                                      <span
+                                        className={`rounded px-1.5 py-0.5 text-[10px] font-bold uppercase ${
+                                          item.status === 'uncertain'
+                                            ? 'bg-violet-100 text-violet-800'
+                                            : 'bg-rose-100 text-rose-800'
+                                        }`}
+                                      >
+                                        {item.status === 'uncertain'
+                                          ? 'Unverified'
+                                          : 'Missing'}
+                                      </span>
+                                      <span className="font-semibold text-slate-900">
+                                        {item.label}
+                                      </span>
+                                      <span className="text-slate-600">
+                                        — {item.evidence}
+                                      </span>
+                                    </li>
+                                  ))
+                                : fallbackFailedMandatory.map((label) => (
+                                    <li key={label} className="font-semibold text-rose-900">
+                                      • {label}
+                                    </li>
+                                  ))}
+                            </ul>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                <div className="rounded-2xl border border-slate-200/80 bg-white p-4 text-xs">
+                  <p className="font-bold tracking-wider text-slate-500 uppercase">
+                    Matching Explanation &amp; Criteria Breakdown
+                  </p>
+                  {selectedJob.matchExplanation.aiSummary && (
+                    <p className="mt-1.5 text-[11px] font-semibold text-indigo-700">
+                      Gemini explanation; deterministic rules govern eligibility and scores.
+                    </p>
+                  )}
+                  <p className="mt-1.5 leading-relaxed text-slate-700">
+                    {selectedJob.matchExplanation.aiSummary ||
+                      selectedJob.matchExplanation.summary}
+                  </p>
+                  <ul className="mt-3 space-y-1.5">
+                    {selectedJob.matchExplanation.criteriaBreakdown.map((item) => (
+                      <li
+                        key={item.label}
+                        className="flex items-start gap-2 rounded-xl border border-slate-100 bg-slate-50/70 px-3 py-2"
+                      >
+                        <span
+                          className={`mt-0.5 shrink-0 rounded px-1.5 py-0.5 text-[10px] font-bold uppercase ${
+                            item.status === 'matched'
+                              ? 'bg-emerald-100 text-emerald-800'
+                              : item.status === 'uncertain'
+                                ? 'bg-violet-100 text-violet-800'
+                                : item.status === 'partial'
+                                  ? 'bg-blue-100 text-blue-800'
+                                  : 'bg-amber-100 text-amber-800'
+                          }`}
+                        >
+                          {item.status === 'uncertain' ? 'Unverified' : item.status}
+                        </span>
+                        <div className="min-w-0">
+                          <p className="font-semibold text-slate-900">
+                            {item.label}
+                            {item.mandatory && (
+                              <span className="ml-1.5 rounded bg-slate-200/80 px-1.5 py-0.5 text-[10px] font-semibold text-slate-700">
+                                Mandatory
+                              </span>
+                            )}
+                          </p>
+                          <p className="text-slate-600">{item.evidence}</p>
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
               </div>
-            </div>
-          )}
+            );
+          })()}
 
           {/* Live Shared Applications List on My Applications */}
           {route === 'seeker-applications' && (
@@ -742,7 +1060,7 @@ const TemporarySeekerRouteView: React.FC<TemporarySeekerRouteViewProps> = ({
                             : 'ring-slate-200/80'
                         }`}
                       >
-                        <div>
+                        <div className="min-w-0 flex-1">
                           <p className="font-display text-sm font-bold text-slate-900">
                             {app.vacancyTitle}
                           </p>
@@ -750,8 +1068,62 @@ const TemporarySeekerRouteView: React.FC<TemporarySeekerRouteViewProps> = ({
                             {app.organization} • {app.location} • Applied{' '}
                             {app.appliedDate}
                           </p>
+                          {app.eligibilityStatus && (
+                            <p className="mt-1 text-[11px] text-slate-600">
+                              <span
+                                className={`mr-1.5 inline-flex items-center rounded-full px-2 py-0.5 font-semibold ring-1 ${
+                                  app.isEligible === false ||
+                                  app.eligibilityStatus === 'Not Eligible'
+                                    ? 'bg-rose-50 text-rose-700 ring-rose-200'
+                                    : 'bg-emerald-50 text-emerald-700 ring-emerald-200'
+                                }`}
+                              >
+                                {app.isEligible === false ||
+                                app.eligibilityStatus === 'Not Eligible'
+                                  ? 'Not Eligible'
+                                  : 'Eligible'}
+                              </span>
+                              {app.failedMandatoryRequirements &&
+                              app.failedMandatoryRequirements.length > 0 ? (
+                                <span className="text-amber-800">
+                                  Missing/unverified mandatory:{' '}
+                                  {app.failedMandatoryRequirements.join(', ')}
+                                </span>
+                              ) : (
+                                app.matchExplanation?.summary
+                              )}
+                            </p>
+                          )}
+                          {app.interviews && app.interviews.length > 0 && (
+                            <div className="mt-2 space-y-1">
+                              {app.interviews.map((iv) => (
+                                <p
+                                  key={iv.interviewId}
+                                  className="inline-flex flex-wrap items-center gap-2 rounded-lg bg-emerald-50 px-2.5 py-1 text-[11px] font-medium text-emerald-900 ring-1 ring-emerald-200/80"
+                                >
+                                  <Calendar className="h-3 w-3 text-emerald-600" />
+                                  <span>
+                                    Round {iv.roundNumber}:{' '}
+                                    {iv.scheduledAt
+                                      ? new Date(iv.scheduledAt).toLocaleString()
+                                      : 'Scheduled'}
+                                  </span>
+                                  {iv.meetingLink && (
+                                    <a
+                                      href={iv.meetingLink}
+                                      target="_blank"
+                                      rel="noreferrer"
+                                      className="font-semibold text-indigo-700 underline"
+                                    >
+                                      Join Meeting
+                                    </a>
+                                  )}
+                                </p>
+                              ))}
+                            </div>
+                          )}
                         </div>
-                        <div className="flex items-center gap-2">
+                        <div className="flex flex-wrap items-center gap-2">
                           <span className="rounded-md bg-indigo-50 px-2 py-0.5 font-mono text-[11px] font-semibold text-indigo-700">
                             {app.matchScore}% Fit
                           </span>
@@ -762,6 +1134,20 @@ const TemporarySeekerRouteView: React.FC<TemporarySeekerRouteViewProps> = ({
                           >
                             {app.status}
                           </span>
+                          {app.status !== 'Withdrawn' &&
+                            app.status !== 'Hired' &&
+                            app.status !== 'Rejected' && (
+                            <button
+                              type="button"
+                              disabled={actionBusyId === app.id}
+                              onClick={() => handleWithdrawClick(app.id)}
+                              className="rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1 text-[11px] font-semibold text-rose-700 transition-colors hover:bg-rose-100 disabled:opacity-50"
+                            >
+                              {actionBusyId === app.id
+                                ? 'Withdrawing...'
+                                : 'Withdraw'}
+                            </button>
+                          )}
                         </div>
                       </li>
                     );
@@ -769,6 +1155,48 @@ const TemporarySeekerRouteView: React.FC<TemporarySeekerRouteViewProps> = ({
                 </ul>
               </div>
             </div>
+          )}
+
+          {route === 'seeker-settings' && (
+            <>
+              <AccountPasswordSettingsCard user={user} />
+              {onDeleteProfileData && (
+                <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-rose-200/80 bg-rose-50/60 p-4 text-xs">
+                  <div>
+                    <p className="font-display text-sm font-bold text-rose-900">
+                      Clear Profile Data
+                    </p>
+                    <p className="mt-0.5 text-rose-800/80">
+                      Remove your saved skills, education, experience, certifications, and preferences from your profile.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={actionBusyId === 'delete-profile'}
+                    onClick={async () => {
+                      setActionError(null);
+                      setActionBusyId('delete-profile');
+                      try {
+                        await onDeleteProfileData();
+                      } catch (err) {
+                        setActionError(
+                          err instanceof Error
+                            ? err.message
+                            : 'Unable to clear profile data.'
+                        );
+                      } finally {
+                        setActionBusyId(null);
+                      }
+                    }}
+                    className="rounded-xl border border-rose-300 bg-white px-3.5 py-2 font-semibold text-rose-700 hover:bg-rose-100 disabled:opacity-50"
+                  >
+                    {actionBusyId === 'delete-profile'
+                      ? 'Clearing...'
+                      : 'Delete Profile Data'}
+                  </button>
+                </div>
+              )}
+            </>
           )}
 
           <dl className="mt-5 grid gap-3 rounded-2xl border border-slate-200/80 bg-slate-50/80 p-4 text-xs sm:grid-cols-2">
@@ -786,18 +1214,35 @@ const TemporarySeekerRouteView: React.FC<TemporarySeekerRouteViewProps> = ({
             </div>
           </dl>
 
+          {actionError && (
+            <div
+              role="alert"
+              className="mt-5 flex items-center gap-2 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs font-medium text-rose-800"
+            >
+              <ShieldAlert className="h-4 w-4 shrink-0 text-rose-600" />
+              <span>{actionError}</span>
+            </div>
+          )}
+
           <div className="mt-7 flex flex-col gap-3 sm:flex-row sm:flex-wrap">
             {selectedJob && (
               <button
                 type="button"
-                disabled={alreadyApplied}
-                onClick={() => onApplyJob(selectedJob)}
+                disabled={alreadyApplied || actionBusyId === selectedJob.id}
+                onClick={handleApplyClick}
                 className="inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-indigo-600 to-blue-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition-all hover:from-indigo-700 hover:to-blue-700 hover:shadow-md disabled:cursor-not-allowed disabled:opacity-60"
               >
-                <CheckCircle2 className="h-4 w-4" />
-                {alreadyApplied
-                  ? 'Application Submitted'
-                  : 'Apply for This Job (Simulated)'}
+                {actionBusyId === selectedJob.id ? (
+                  <>
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                    Submitting Application...
+                  </>
+                ) : (
+                  <>
+                    <CheckCircle2 className="h-4 w-4" />
+                    {alreadyApplied ? 'Application Submitted' : 'Apply Now'}
+                  </>
+                )}
               </button>
             )}
             {route === 'seeker-job-details' && (
@@ -832,15 +1277,26 @@ const TemporarySeekerRouteView: React.FC<TemporarySeekerRouteViewProps> = ({
 interface TemporaryEmployerRouteViewProps {
   route: EmployerPlaceholderScreenRoute;
   user: AuthenticatedUser;
+  organization: EmployerOrganizationProfile | null;
   vacancies: EmployerVacancyItem[];
   candidates: EmployerCandidateItem[];
   applications: SharedApplicationRecord[];
   context: EmployerNavigationContext | null;
+  onUpdateOrganization: (payload: UpdateOrganizationPayload) => Promise<void>;
+  onUpdateVacancyStatus: (
+    vacancyId: string,
+    status: EmployerVacancyStatus
+  ) => Promise<void>;
   onUpdateApplicationStatus: (
     applicationId: string,
     status: SharedRecruitmentStatus
-  ) => void;
+  ) => Promise<void>;
+  onScheduleInterview: (
+    applicationId: string,
+    payload: ScheduleInterviewPayload
+  ) => Promise<ScheduledInterviewResult>;
   onSelectCandidate: (candidate: EmployerCandidateItem) => void;
+  onEditVacancy: (vacancy: EmployerVacancyItem) => void;
   onBackToDashboard: () => void;
   onCreateVacancy: () => void;
   onOpenPipeline: () => void;
@@ -848,15 +1304,27 @@ interface TemporaryEmployerRouteViewProps {
   onLogout: () => void;
 }
 
+const EMPLOYER_VACANCY_STATUSES: EmployerVacancyStatus[] = [
+  'Active',
+  'Closing Soon',
+  'Draft',
+  'Closed',
+];
+
 const TemporaryEmployerRouteView: React.FC<TemporaryEmployerRouteViewProps> = ({
   route,
   user,
+  organization,
   vacancies,
   candidates,
   applications,
   context,
+  onUpdateOrganization,
+  onUpdateVacancyStatus,
   onUpdateApplicationStatus,
+  onScheduleInterview,
   onSelectCandidate,
+  onEditVacancy,
   onBackToDashboard,
   onCreateVacancy,
   onOpenPipeline,
@@ -864,6 +1332,208 @@ const TemporaryEmployerRouteView: React.FC<TemporaryEmployerRouteViewProps> = ({
   onLogout,
 }) => {
   const meta = EMPLOYER_PLACEHOLDER_META[route];
+  const liveOrg: EmployerOrganizationProfile = organization || {
+    id: '',
+    name: '',
+    type: '',
+    location: '',
+    departments: [],
+    accreditation: '',
+    primaryRecruiter: '',
+    contactEmail: '',
+    summary: '',
+  };
+
+  const [isEditingOrg, setIsEditingOrg] = useState(false);
+  const [orgName, setOrgName] = useState(liveOrg.name);
+  const [orgType, setOrgType] = useState(liveOrg.type);
+  const [orgLocation, setOrgLocation] = useState(liveOrg.location);
+  const [orgAccreditation, setOrgAccreditation] = useState(liveOrg.accreditation);
+  const [orgRecruiter, setOrgRecruiter] = useState(liveOrg.primaryRecruiter);
+  const [orgEmail, setOrgEmail] = useState(liveOrg.contactEmail);
+  const [orgDepartments, setOrgDepartments] = useState(
+    liveOrg.departments.join(', ')
+  );
+  const [orgSummary, setOrgSummary] = useState(liveOrg.summary);
+  const [orgSaving, setOrgSaving] = useState(false);
+  const [orgFeedback, setOrgFeedback] = useState<string | null>(null);
+
+  const [actionBusyId, setActionBusyId] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [actionNotice, setActionNotice] = useState<string | null>(null);
+
+  const [interviewTargetId, setInterviewTargetId] = useState<string | null>(null);
+  const [interviewScheduledAt, setInterviewScheduledAt] = useState(
+    '2026-12-15T10:00'
+  );
+  const [interviewMeetingLink, setInterviewMeetingLink] = useState('');
+  const [interviewNotes, setInterviewNotes] = useState('');
+  const [interviewSaving, setInterviewSaving] = useState(false);
+
+  const [reviewingAppId, setReviewingAppId] = useState<string | null>(null);
+  const [reviewDetails, setReviewDetails] =
+    useState<EmployerApplicationDetailsResponse | null>(null);
+  const [reviewLoading, setReviewLoading] = useState(false);
+
+  const loadApplicantReviewDetails = async (applicationId: string) => {
+    setReviewingAppId(applicationId);
+    setReviewDetails(null);
+    setReviewLoading(true);
+    setActionError(null);
+    try {
+      const details = await fetchEmployerApplicationDetails(applicationId);
+      setReviewDetails(details);
+    } catch (err) {
+      setActionError(
+        err instanceof Error
+          ? err.message
+          : 'Unable to load applicant CV and match explanation.'
+      );
+      setReviewingAppId(null);
+    } finally {
+      setReviewLoading(false);
+    }
+  };
+
+  const handleToggleReviewApplicant = async (applicationId: string) => {
+    if (reviewingAppId === applicationId) {
+      setReviewingAppId(null);
+      setReviewDetails(null);
+      return;
+    }
+    await loadApplicantReviewDetails(applicationId);
+  };
+
+  useEffect(() => {
+    setOrgName(liveOrg.name);
+    setOrgType(liveOrg.type);
+    setOrgLocation(liveOrg.location);
+    setOrgAccreditation(liveOrg.accreditation);
+    setOrgRecruiter(liveOrg.primaryRecruiter);
+    setOrgEmail(liveOrg.contactEmail);
+    setOrgDepartments(liveOrg.departments.join(', '));
+    setOrgSummary(liveOrg.summary);
+  }, [
+    liveOrg.name,
+    liveOrg.type,
+    liveOrg.location,
+    liveOrg.accreditation,
+    liveOrg.primaryRecruiter,
+    liveOrg.contactEmail,
+    liveOrg.departments,
+    liveOrg.summary,
+  ]);
+
+  const handleSaveOrgSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (orgSaving) return;
+    setActionError(null);
+    setOrgFeedback(null);
+    setOrgSaving(true);
+    try {
+      await onUpdateOrganization({
+        name: orgName.trim(),
+        type: orgType.trim(),
+        location: orgLocation.trim(),
+        accreditation: orgAccreditation.trim(),
+        primaryRecruiter: orgRecruiter.trim(),
+        contactEmail: orgEmail.trim(),
+        departments: orgDepartments
+          .split(',')
+          .map((d) => d.trim())
+          .filter(Boolean),
+        summary: orgSummary.trim(),
+      });
+      setIsEditingOrg(false);
+      setOrgFeedback('Organization profile saved to database.');
+    } catch (err) {
+      setActionError(
+        err instanceof Error
+          ? err.message
+          : 'Unable to update organization profile.'
+      );
+    } finally {
+      setOrgSaving(false);
+    }
+  };
+
+  const handleVacancyStatusChange = async (
+    vacancyId: string,
+    nextStatus: EmployerVacancyStatus
+  ) => {
+    if (actionBusyId) return;
+    setActionError(null);
+    setActionNotice(null);
+    setActionBusyId(vacancyId);
+    try {
+      await onUpdateVacancyStatus(vacancyId, nextStatus);
+      setActionNotice(`Vacancy status updated to "${nextStatus}".`);
+    } catch (err) {
+      setActionError(
+        err instanceof Error
+          ? err.message
+          : 'Unable to update vacancy status.'
+      );
+    } finally {
+      setActionBusyId(null);
+    }
+  };
+
+  const handleApplicantStatusChange = async (
+    applicationId: string,
+    nextStatus: SharedRecruitmentStatus
+  ) => {
+    if (actionBusyId) return;
+    setActionError(null);
+    setActionNotice(null);
+    setActionBusyId(applicationId);
+    try {
+      await onUpdateApplicationStatus(applicationId, nextStatus);
+      setActionNotice(`Applicant status updated to "${nextStatus}".`);
+    } catch (err) {
+      setActionError(
+        err instanceof Error
+          ? err.message
+          : 'Unable to update applicant status.'
+      );
+    } finally {
+      setActionBusyId(null);
+    }
+  };
+
+  const handleScheduleInterviewSubmit = async (
+    e: React.FormEvent,
+    applicationId: string
+  ) => {
+    e.preventDefault();
+    if (interviewSaving) return;
+    setActionError(null);
+    setActionNotice(null);
+    setInterviewSaving(true);
+    try {
+      const result = await onScheduleInterview(applicationId, {
+        scheduledAt: interviewScheduledAt,
+        meetingLink: interviewMeetingLink.trim(),
+        notes: interviewNotes.trim(),
+      });
+      setInterviewTargetId(null);
+      setInterviewMeetingLink('');
+      setInterviewNotes('');
+      setActionNotice(
+        `Round ${result.roundNumber} interview scheduled for ${new Date(
+          result.scheduledAt
+        ).toLocaleString()}.`
+      );
+    } catch (err) {
+      setActionError(
+        err instanceof Error
+          ? err.message
+          : 'Unable to schedule interview right now.'
+      );
+    } finally {
+      setInterviewSaving(false);
+    }
+  };
 
   const hashVacancyId =
     route === 'employer-manage-vacancies' &&
@@ -902,6 +1572,12 @@ const TemporaryEmployerRouteView: React.FC<TemporaryEmployerRouteViewProps> = ({
           (a) => a.id === (context?.selectedApplication?.id || hashApplicantId)
         )
       : undefined;
+
+  useEffect(() => {
+    if (route === 'employer-applicants' && selectedApplication?.id) {
+      void loadApplicantReviewDetails(selectedApplication.id);
+    }
+  }, [route, selectedApplication?.id]);
 
   return (
     <div className="bg-hero-mesh relative flex min-h-screen flex-col">
@@ -964,48 +1640,233 @@ const TemporaryEmployerRouteView: React.FC<TemporaryEmployerRouteViewProps> = ({
             {meta.description}
           </p>
 
-          {/* Organization Profile Shared Summary */}
+          {actionError && (
+            <div
+              role="alert"
+              className="mt-4 flex items-center gap-2 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs font-medium text-rose-800"
+            >
+              <ShieldAlert className="h-4 w-4 shrink-0 text-rose-600" />
+              <span>{actionError}</span>
+            </div>
+          )}
+
+          {(actionNotice || orgFeedback) && (
+            <div
+              role="status"
+              className="mt-4 flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs font-medium text-emerald-900"
+            >
+              <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" />
+              <span>{orgFeedback || actionNotice}</span>
+            </div>
+          )}
+
+          {/* Organization Profile Shared Summary & Editor */}
           {route === 'employer-organization' && (
             <div className="mt-5 rounded-2xl border border-slate-200/80 bg-slate-50/70 p-4 text-xs">
-              <p className="font-display text-base font-bold text-slate-900">
-                {SHARED_ORGANIZATION_PROFILE.name}
-              </p>
-              <p className="mt-0.5 text-slate-600">
-                {SHARED_ORGANIZATION_PROFILE.type} •{' '}
-                {SHARED_ORGANIZATION_PROFILE.location}
-              </p>
-              <p className="mt-2 text-slate-600">
-                <strong>Accreditation:</strong>{' '}
-                {SHARED_ORGANIZATION_PROFILE.accreditation}
-              </p>
-              <p className="mt-1 text-slate-600">
-                <strong>Primary Recruiter:</strong>{' '}
-                {SHARED_ORGANIZATION_PROFILE.primaryRecruiter}
-              </p>
-              <div className="mt-3 flex flex-wrap gap-1.5">
-                {SHARED_ORGANIZATION_PROFILE.departments.map((dept) => (
-                  <span
-                    key={dept}
-                    className="rounded-lg bg-white px-2.5 py-1 font-medium text-slate-700 ring-1 ring-slate-200/80"
-                  >
-                    {dept}
-                  </span>
-                ))}
-              </div>
+              {!isEditingOrg ? (
+                <>
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div>
+                      <p className="font-display text-base font-bold text-slate-900">
+                        {liveOrg.name}
+                      </p>
+                      <p className="mt-0.5 text-slate-600">
+                        {liveOrg.type} • {liveOrg.location || 'Location flexible'}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setOrgFeedback(null);
+                        setActionError(null);
+                        setIsEditingOrg(true);
+                      }}
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-indigo-200 bg-white px-3 py-1.5 text-xs font-semibold text-indigo-700 shadow-sm hover:bg-indigo-50"
+                    >
+                      <Edit3 className="h-3.5 w-3.5" />
+                      Edit Profile
+                    </button>
+                  </div>
+
+                  {liveOrg.accreditation && (
+                    <p className="mt-2.5 text-slate-600">
+                      <strong>Accreditation:</strong> {liveOrg.accreditation}
+                    </p>
+                  )}
+                  <p className="mt-1 text-slate-600">
+                    <strong>Primary Recruiter:</strong>{' '}
+                    {liveOrg.primaryRecruiter || user.fullName}
+                  </p>
+                  <p className="mt-1 text-slate-600">
+                    <strong>Contact Email:</strong>{' '}
+                    {liveOrg.contactEmail || user.email}
+                  </p>
+                  {liveOrg.summary && (
+                    <p className="mt-2 leading-relaxed text-slate-700">
+                      {liveOrg.summary}
+                    </p>
+                  )}
+                  {liveOrg.departments.length > 0 && (
+                    <div className="mt-3 flex flex-wrap gap-1.5">
+                      {liveOrg.departments.map((dept) => (
+                        <span
+                          key={dept}
+                          className="rounded-lg bg-white px-2.5 py-1 font-medium text-slate-700 ring-1 ring-slate-200/80"
+                        >
+                          {dept}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                </>
+              ) : (
+                <form onSubmit={handleSaveOrgSubmit} className="space-y-3">
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <div>
+                      <label className="mb-1 block font-semibold text-slate-700">
+                        Organization Name *
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        minLength={2}
+                        value={orgName}
+                        onChange={(e) => setOrgName(e.target.value)}
+                        className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 focus:border-indigo-500 focus:outline-none"
+                      />
+                    </div>
+                    <div>
+                      <label className="mb-1 block font-semibold text-slate-700">
+                        Organization Type
+                      </label>
+                      <input
+                        type="text"
+                        value={orgType}
+                        onChange={(e) => setOrgType(e.target.value)}
+                        className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 focus:border-indigo-500 focus:outline-none"
+                      />
+                    </div>
+                    <div>
+                      <label className="mb-1 block font-semibold text-slate-700">
+                        Location
+                      </label>
+                      <input
+                        type="text"
+                        value={orgLocation}
+                        onChange={(e) => setOrgLocation(e.target.value)}
+                        className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 focus:border-indigo-500 focus:outline-none"
+                      />
+                    </div>
+                    <div>
+                      <label className="mb-1 block font-semibold text-slate-700">
+                        Contact Email *
+                      </label>
+                      <input
+                        type="email"
+                        required
+                        value={orgEmail}
+                        onChange={(e) => setOrgEmail(e.target.value)}
+                        className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 focus:border-indigo-500 focus:outline-none"
+                      />
+                    </div>
+                    <div>
+                      <label className="mb-1 block font-semibold text-slate-700">
+                        Primary Recruiter
+                      </label>
+                      <input
+                        type="text"
+                        value={orgRecruiter}
+                        onChange={(e) => setOrgRecruiter(e.target.value)}
+                        className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 focus:border-indigo-500 focus:outline-none"
+                      />
+                    </div>
+                    <div>
+                      <label className="mb-1 block font-semibold text-slate-700">
+                        Accreditation
+                      </label>
+                      <input
+                        type="text"
+                        value={orgAccreditation}
+                        onChange={(e) => setOrgAccreditation(e.target.value)}
+                        className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 focus:border-indigo-500 focus:outline-none"
+                      />
+                    </div>
+                  </div>
+                  <div>
+                    <label className="mb-1 block font-semibold text-slate-700">
+                      Departments (comma-separated)
+                    </label>
+                    <input
+                      type="text"
+                      value={orgDepartments}
+                      onChange={(e) => setOrgDepartments(e.target.value)}
+                      placeholder="ICU, Emergency & Trauma, Outpatient Clinics"
+                      className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 focus:border-indigo-500 focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block font-semibold text-slate-700">
+                      Organization Summary
+                    </label>
+                    <textarea
+                      rows={2}
+                      value={orgSummary}
+                      onChange={(e) => setOrgSummary(e.target.value)}
+                      className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 focus:border-indigo-500 focus:outline-none"
+                    />
+                  </div>
+                  <div className="flex items-center justify-end gap-2 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => setIsEditingOrg(false)}
+                      disabled={orgSaving}
+                      className="rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="submit"
+                      disabled={orgSaving}
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-60"
+                    >
+                      {orgSaving ? (
+                        <>
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                          Saving...
+                        </>
+                      ) : (
+                        'Save Organization Profile'
+                      )}
+                    </button>
+                  </div>
+                </form>
+              )}
             </div>
           )}
 
           {/* Manage Vacancies Live List */}
           {selectedVacancy && (
             <div className="mt-5 rounded-2xl border border-indigo-200/80 bg-indigo-50/40 p-4 text-xs">
-              <p className="font-display text-sm font-bold text-slate-900">
-                {selectedVacancy.title} ({selectedVacancy.status})
-              </p>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="font-display text-sm font-bold text-slate-900">
+                  {selectedVacancy.title} ({selectedVacancy.status})
+                </p>
+                {selectedVacancy.salaryRange && (
+                  <span className="rounded-lg bg-emerald-50 px-2.5 py-0.5 font-semibold text-emerald-800 ring-1 ring-emerald-200">
+                    {selectedVacancy.salaryRange}
+                  </span>
+                )}
+              </div>
               <p className="mt-1 text-slate-600">
                 {selectedVacancy.department} • {selectedVacancy.location} •{' '}
                 {selectedVacancy.employmentType} •{' '}
                 {selectedVacancy.applicantsCount} applicants
               </p>
+              {selectedVacancy.description && (
+                <p className="mt-2 leading-relaxed text-slate-700">
+                  {selectedVacancy.description}
+                </p>
+              )}
             </div>
           )}
 
@@ -1013,7 +1874,7 @@ const TemporaryEmployerRouteView: React.FC<TemporaryEmployerRouteViewProps> = ({
             <div className="mt-5 rounded-2xl border border-slate-200/80 bg-slate-50/70 p-4">
               <div className="flex items-center justify-between gap-2">
                 <p className="text-xs font-bold tracking-wider text-slate-500 uppercase">
-                  Live Shared Vacancies ({vacancies.length})
+                  Organization Vacancies ({vacancies.length})
                 </p>
                 <button
                   type="button"
@@ -1023,33 +1884,80 @@ const TemporaryEmployerRouteView: React.FC<TemporaryEmployerRouteViewProps> = ({
                   + Create Vacancy
                 </button>
               </div>
-              <ul className="mt-3 space-y-2 text-xs">
-                {vacancies.map((vac) => (
-                  <li
-                    key={vac.id}
-                    className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-white px-3.5 py-2.5 ring-1 ring-slate-200/70"
+              {vacancies.length === 0 ? (
+                <div className="mt-3 rounded-xl bg-white p-5 text-center text-xs text-slate-500 ring-1 ring-slate-200/70">
+                  No vacancies created yet for {liveOrg.name}. Click{' '}
+                  <button
+                    type="button"
+                    onClick={onCreateVacancy}
+                    className="font-semibold text-indigo-600 underline"
                   >
-                    <div>
-                      <p className="font-bold text-slate-900">{vac.title}</p>
-                      <p className="text-[11px] text-slate-500">
-                        {vac.location} • {vac.employmentType} •{' '}
-                        {vac.applicantsCount} applicants • {vac.postedAgo}
-                      </p>
-                    </div>
-                    <span
-                      className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ring-1 ${
-                        vac.status === 'Active'
-                          ? 'bg-emerald-50 text-emerald-700 ring-emerald-200'
-                          : vac.status === 'Draft'
-                            ? 'bg-slate-100 text-slate-700 ring-slate-200'
-                            : 'bg-amber-50 text-amber-800 ring-amber-200'
-                      }`}
+                    Create Vacancy
+                  </button>{' '}
+                  to publish your first role.
+                </div>
+              ) : (
+                <ul className="mt-3 space-y-2.5 text-xs">
+                  {vacancies.map((vac) => (
+                    <li
+                      key={vac.id}
+                      className="flex flex-wrap items-center justify-between gap-2.5 rounded-xl bg-white px-3.5 py-3 ring-1 ring-slate-200/70"
                     >
-                      {vac.status}
-                    </span>
-                  </li>
-                ))}
-              </ul>
+                      <div className="min-w-0">
+                        <p className="font-bold text-slate-900">{vac.title}</p>
+                        <p className="text-[11px] text-slate-500">
+                          {vac.location} • {vac.employmentType} •{' '}
+                          {vac.applicantsCount} applicants • {vac.postedAgo}
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => onEditVacancy(vac)}
+                          className="inline-flex items-center gap-1 rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1 text-[11px] font-semibold text-indigo-700 hover:bg-indigo-100"
+                        >
+                          <Edit3 className="h-3 w-3" />
+                          Edit
+                        </button>
+                        <span
+                          className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ring-1 ${
+                            vac.status === 'Active'
+                              ? 'bg-emerald-50 text-emerald-700 ring-emerald-200'
+                              : vac.status === 'Draft'
+                                ? 'bg-slate-100 text-slate-700 ring-slate-200'
+                                : vac.status === 'Closed'
+                                  ? 'bg-rose-50 text-rose-700 ring-rose-200'
+                                  : 'bg-amber-50 text-amber-800 ring-amber-200'
+                          }`}
+                        >
+                          {vac.status}
+                        </span>
+                        <label htmlFor={`vac-status-${vac.id}`} className="sr-only">
+                          Status for {vac.title}
+                        </label>
+                        <select
+                          id={`vac-status-${vac.id}`}
+                          value={vac.status}
+                          disabled={actionBusyId === vac.id}
+                          onChange={(e) =>
+                            handleVacancyStatusChange(
+                              vac.id,
+                              e.target.value as EmployerVacancyStatus
+                            )
+                          }
+                          className="rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-800 focus:border-indigo-500 focus:outline-none disabled:opacity-60"
+                        >
+                          {EMPLOYER_VACANCY_STATUSES.map((st) => (
+                            <option key={st} value={st}>
+                              {st}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              )}
             </div>
           )}
 
@@ -1065,11 +1973,7 @@ const TemporaryEmployerRouteView: React.FC<TemporaryEmployerRouteViewProps> = ({
                         {selectedCandidate.professionalTitle}
                       </p>
                       <p className="mt-0.5 text-slate-600">
-                        {selectedCandidate.experience} •{' '}
-                        {selectedCandidate.location}
-                      </p>
-                      <p className="mt-1 font-medium text-slate-700">
-                        {selectedCandidate.verifiedCredentials}
+                        {selectedCandidate.experience}
                       </p>
                     </div>
                     <span className="rounded-full bg-indigo-600 px-3 py-1 font-mono font-bold text-white">
@@ -1086,6 +1990,35 @@ const TemporaryEmployerRouteView: React.FC<TemporaryEmployerRouteViewProps> = ({
                       </span>
                     ))}
                   </div>
+                  {selectedCandidate.matchExplanation && (
+                    <div className="mt-3 rounded-xl border border-indigo-200/80 bg-white p-3">
+                      <p className="font-semibold text-slate-900">
+                        Match Explanation
+                        {selectedCandidate.bestVacancyTitle
+                          ? ` (${selectedCandidate.bestVacancyTitle})`
+                          : ''}
+                        : {selectedCandidate.matchExplanation.eligibilityStatus}
+                      </p>
+                      {selectedCandidate.matchExplanation.aiSummary && (
+                        <p className="mt-1 text-[10px] font-semibold text-indigo-700">
+                          Gemini explanation; eligibility and score remain rule-based.
+                        </p>
+                      )}
+                      <p className="mt-0.5 text-slate-600">
+                        {selectedCandidate.matchExplanation.aiSummary || selectedCandidate.matchExplanation.summary}
+                      </p>
+                      <ul className="mt-2 space-y-1">
+                        {selectedCandidate.matchExplanation.criteriaBreakdown.map(
+                          (item) => (
+                            <li key={item.label} className="text-[11px] text-slate-700">
+                              <span className="font-semibold">[{item.status}]</span>{' '}
+                              {item.label} — {item.evidence}
+                            </li>
+                          )
+                        )}
+                      </ul>
+                    </div>
+                  )}
                 </div>
               )}
 
@@ -1134,64 +2067,383 @@ const TemporaryEmployerRouteView: React.FC<TemporaryEmployerRouteViewProps> = ({
                 </span>
               </div>
 
-              <ul className="mt-3 space-y-2.5 text-xs">
-                {applications.map((app) => {
-                  const isFocused = selectedApplication?.id === app.id;
-                  return (
-                    <li
-                      key={app.id}
-                      className={`flex flex-col justify-between gap-2.5 rounded-xl bg-white p-3.5 ring-1 sm:flex-row sm:items-center ${
-                        isFocused
-                          ? 'ring-2 ring-indigo-500'
-                          : 'ring-slate-200/80'
-                      }`}
-                    >
-                      <div className="min-w-0">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <p className="font-display text-sm font-bold text-slate-900">
-                            {app.candidateName}
-                          </p>
-                          <span className="rounded-md bg-indigo-50 px-2 py-0.5 font-mono text-[11px] font-semibold text-indigo-700">
-                            {app.matchScore}% Match
-                          </span>
-                        </div>
-                        <p className="mt-0.5 text-slate-600">
-                          {app.vacancyTitle} • {app.organization} • Applied{' '}
-                          {app.appliedDate}
-                        </p>
-                      </div>
+              {applications.length === 0 ? (
+                <div className="mt-3 rounded-xl bg-white p-5 text-center text-xs text-slate-500 ring-1 ring-slate-200/70">
+                  No applications received yet for {liveOrg.name}.
+                </div>
+              ) : (
+                <ul className="mt-3 space-y-2.5 text-xs">
+                  {applications.map((app) => {
+                    const isFocused = selectedApplication?.id === app.id;
+                    const isInterviewOpen = interviewTargetId === app.id;
+                    const hasEligibility =
+                      app.isEligible !== undefined ||
+                      app.eligibilityStatus !== undefined;
+                    const isAppEligible =
+                      app.isEligible ?? app.eligibilityStatus !== 'Not Eligible';
+                    const failedMandatoryCriteria =
+                      app.matchExplanation?.criteriaBreakdown.filter(
+                        (item) => item.mandatory && item.status !== 'matched'
+                      ) ?? [];
+                    const failedMandatoryLabels =
+                      app.failedMandatoryRequirements ?? [];
+                    const appSummary =
+                      app.matchExplanation?.aiSummary ||
+                      app.matchExplanation?.summary;
 
-                      <div className="flex shrink-0 items-center gap-2">
-                        <label
-                          htmlFor={`status-${app.id}`}
-                          className="sr-only"
-                        >
-                          Update status for {app.candidateName}
-                        </label>
-                        <select
-                          id={`status-${app.id}`}
-                          value={app.status}
-                          onChange={(e) =>
-                            onUpdateApplicationStatus(
-                              app.id,
-                              e.target.value as SharedRecruitmentStatus
-                            )
-                          }
-                          aria-label={`Recruitment status for ${app.candidateName} (${app.vacancyTitle})`}
-                          className="rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-800 shadow-sm focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-100"
-                        >
-                          {SHARED_RECRUITMENT_STATUSES.map((st) => (
-                            <option key={st} value={st}>
-                              {st}
-                            </option>
-                          ))}
-                        </select>
-                      </div>
-                    </li>
-                  );
-                })}
-              </ul>
+                    return (
+                      <li
+                        key={app.id}
+                        className={`rounded-xl bg-white p-3.5 ring-1 ${
+                          isFocused
+                            ? 'ring-2 ring-indigo-500'
+                            : 'ring-slate-200/80'
+                        }`}
+                      >
+                        <div className="flex flex-col justify-between gap-2.5 sm:flex-row sm:items-start">
+                          <div className="min-w-0 flex-1">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <p className="font-display text-sm font-bold text-slate-900">
+                                {app.candidateName}
+                              </p>
+                              <span className="rounded-md bg-indigo-50 px-2 py-0.5 font-mono text-[11px] font-semibold text-indigo-700">
+                                {app.matchScore}% Match
+                              </span>
+                              {hasEligibility && (
+                                <span
+                                  className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-semibold ring-1 ${
+                                    isAppEligible
+                                      ? 'bg-emerald-50 text-emerald-700 ring-emerald-200'
+                                      : 'bg-rose-50 text-rose-700 ring-rose-200'
+                                  }`}
+                                >
+                                  {isAppEligible ? (
+                                    <CheckCircle2 className="h-3 w-3" />
+                                  ) : (
+                                    <AlertTriangle className="h-3 w-3" />
+                                  )}
+                                  {isAppEligible ? 'Eligible' : 'Not Eligible'}
+                                </span>
+                              )}
+                            </div>
+                            <p className="mt-0.5 text-slate-600">
+                              {app.vacancyTitle} • {app.organization} • Applied{' '}
+                              {app.appliedDate}
+                            </p>
+
+                            {hasEligibility &&
+                              !isAppEligible &&
+                              (failedMandatoryCriteria.length > 0 ||
+                                failedMandatoryLabels.length > 0) && (
+                                <div className="mt-2 rounded-lg border border-rose-200/80 bg-rose-50/60 px-2.5 py-1.5 text-[11px] text-rose-900">
+                                  <span className="font-semibold">
+                                    Failed mandatory requirements:{' '}
+                                  </span>
+                                  {failedMandatoryCriteria.length > 0
+                                    ? failedMandatoryCriteria
+                                        .map(
+                                          (item) =>
+                                            `${item.label} (${
+                                              item.status === 'uncertain'
+                                                ? 'Unverified'
+                                                : 'Missing'
+                                            })`
+                                        )
+                                        .join(', ')
+                                    : failedMandatoryLabels.join(', ')}
+                                </div>
+                              )}
+
+                            {appSummary && (
+                              <p className="mt-1.5 text-[11px] leading-relaxed text-slate-600">
+                                {appSummary}
+                              </p>
+                            )}
+                          </div>
+
+                          <div className="flex shrink-0 flex-wrap items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={() => handleToggleReviewApplicant(app.id)}
+                              className="inline-flex items-center gap-1 rounded-xl border border-slate-300 bg-white px-2.5 py-1.5 text-[11px] font-semibold text-slate-700 hover:bg-slate-50"
+                            >
+                              {reviewingAppId === app.id
+                                ? 'Hide CV & Match'
+                                : 'Review CV & Match'}
+                            </button>
+                            {(app.status === 'Shortlisted' ||
+                              app.status === 'Interview Scheduled') && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setInterviewTargetId(
+                                    isInterviewOpen ? null : app.id
+                                  )
+                                }
+                                className="inline-flex items-center gap-1 rounded-xl border border-indigo-200 bg-indigo-50/70 px-2.5 py-1.5 text-[11px] font-semibold text-indigo-700 hover:bg-indigo-100"
+                              >
+                                <Calendar className="h-3.5 w-3.5" />
+                                {isInterviewOpen ? 'Cancel' : 'Schedule Interview'}
+                              </button>
+                            )}
+
+                            <label
+                              htmlFor={`status-${app.id}`}
+                              className="sr-only"
+                            >
+                              Update status for {app.candidateName}
+                            </label>
+                            <select
+                              id={`status-${app.id}`}
+                              value={app.status}
+                              disabled={actionBusyId === app.id}
+                              onChange={(e) =>
+                                handleApplicantStatusChange(
+                                  app.id,
+                                  e.target.value as SharedRecruitmentStatus
+                                )
+                              }
+                              aria-label={`Recruitment status for ${app.candidateName} (${app.vacancyTitle})`}
+                              className="rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-800 shadow-sm focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-100 disabled:opacity-60"
+                            >
+                              {SHARED_RECRUITMENT_STATUSES.map((st) => (
+                                <option key={st} value={st}>
+                                  {st}
+                                </option>
+                              ))}
+                              {app.status === 'Withdrawn' && (
+                                <option value="Withdrawn">Withdrawn</option>
+                              )}
+                            </select>
+                          </div>
+                        </div>
+
+                        {reviewingAppId === app.id && (
+                          <div className="mt-3 rounded-xl border border-slate-200 bg-slate-50/80 p-3.5 text-xs">
+                            {reviewLoading && !reviewDetails ? (
+                              <p className="text-slate-600">
+                                Loading candidate CV, profile qualifications, and match explanation...
+                              </p>
+                            ) : reviewDetails ? (
+                              <div className="space-y-3">
+                                <div className="flex flex-wrap items-start justify-between gap-2">
+                                  <div>
+                                    <p className="font-display text-sm font-bold text-slate-900">
+                                      {reviewDetails.candidateProfile.fullName} —{' '}
+                                      {reviewDetails.candidateProfile.professionalTitle}
+                                    </p>
+                                    <p className="text-slate-600">
+                                      {reviewDetails.candidateProfile.email}
+                                      {reviewDetails.candidateProfile.phone
+                                        ? ` • ${reviewDetails.candidateProfile.phone}`
+                                        : ''}
+                                      {' • '}
+                                      {reviewDetails.candidateProfile.location}
+                                    </p>
+                                  </div>
+                                  {reviewDetails.candidateProfile.cvDocument && (
+                                    <span className="rounded-md bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700 ring-1 ring-emerald-200">
+                                      CV: {reviewDetails.candidateProfile.cvDocument.fileName} (
+                                      {reviewDetails.candidateProfile.cvDocument.extractionStatus})
+                                    </span>
+                                  )}
+                                </div>
+
+                                <div>
+                                  <p className="font-semibold text-slate-700">Skills</p>
+                                  <div className="mt-1 flex flex-wrap gap-1">
+                                    {reviewDetails.candidateProfile.skills.length > 0 ? (
+                                      reviewDetails.candidateProfile.skills.map((skill) => (
+                                        <span
+                                          key={skill}
+                                          className="rounded bg-white px-2 py-0.5 text-[11px] font-medium text-indigo-700 ring-1 ring-indigo-200"
+                                        >
+                                          {skill}
+                                        </span>
+                                      ))
+                                    ) : (
+                                      <span className="text-slate-500">No skills recorded.</span>
+                                    )}
+                                  </div>
+                                </div>
+
+                                {reviewDetails.candidateProfile.education.length > 0 && (
+                                  <div>
+                                    <p className="font-semibold text-slate-700">Education</p>
+                                    <ul className="mt-0.5 list-inside list-disc text-slate-600">
+                                      {reviewDetails.candidateProfile.education.map((ed, idx) => (
+                                        <li key={idx}>
+                                          {ed.degree} — {ed.institution}
+                                          {ed.fieldOfStudy ? ` (${ed.fieldOfStudy})` : ''}
+                                        </li>
+                                      ))}
+                                    </ul>
+                                  </div>
+                                )}
+
+                                {reviewDetails.candidateProfile.certifications.length > 0 && (
+                                  <div>
+                                    <p className="font-semibold text-slate-700">Certifications</p>
+                                    <ul className="mt-0.5 list-inside list-disc text-slate-600">
+                                      {reviewDetails.candidateProfile.certifications.map((cert, idx) => (
+                                        <li key={idx}>
+                                          {cert.name}
+                                          {cert.issuingOrganization ? ` (${cert.issuingOrganization})` : ''}
+                                        </li>
+                                      ))}
+                                    </ul>
+                                  </div>
+                                )}
+
+                                {reviewDetails.application.matchExplanation && (
+                                  <div className="rounded-lg border border-indigo-200/80 bg-white p-3">
+                                    <div className="flex flex-wrap items-center justify-between gap-2">
+                                      <p className="font-semibold text-indigo-900">
+                                        Match Explanation
+                                      </p>
+                                      <span
+                                        className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-semibold ring-1 ${
+                                          reviewDetails.application.matchExplanation
+                                            .isEligible === false ||
+                                          reviewDetails.application.matchExplanation
+                                            .eligibilityStatus === 'Not Eligible'
+                                            ? 'bg-rose-50 text-rose-700 ring-rose-200'
+                                            : 'bg-emerald-50 text-emerald-700 ring-emerald-200'
+                                        }`}
+                                      >
+                                        {reviewDetails.application.matchExplanation
+                                          .isEligible === false ||
+                                        reviewDetails.application.matchExplanation
+                                          .eligibilityStatus === 'Not Eligible'
+                                          ? 'Not Eligible'
+                                          : `Eligible (${reviewDetails.application.matchExplanation.eligibilityStatus})`}
+                                      </span>
+                                    </div>
+                                    {reviewDetails.application.matchExplanation.aiSummary && (
+                                      <p className="mt-1 text-[10px] font-semibold text-indigo-700">
+                                        Gemini explanation; eligibility and score remain rule-based.
+                                      </p>
+                                    )}
+                                    <p className="mt-1 text-slate-600">
+                                      {reviewDetails.application.matchExplanation.aiSummary ||
+                                        reviewDetails.application.matchExplanation.summary}
+                                    </p>
+                                    {(reviewDetails.application.matchExplanation
+                                      .failedMandatoryRequirements?.length ?? 0) > 0 && (
+                                      <div className="mt-2 rounded-lg border border-rose-200 bg-rose-50/70 px-2.5 py-1.5 text-[11px] text-rose-900">
+                                        <span className="font-semibold">
+                                          Failed Mandatory Requirements:{' '}
+                                        </span>
+                                        {reviewDetails.application.matchExplanation.failedMandatoryRequirements?.join(
+                                          ', '
+                                        )}
+                                      </div>
+                                    )}
+                                    <ul className="mt-2 space-y-1">
+                                      {reviewDetails.application.matchExplanation.criteriaBreakdown.map(
+                                        (item) => (
+                                          <li key={item.label} className="text-[11px] text-slate-700">
+                                            <span
+                                              className={`mr-1.5 inline-block rounded px-1.5 py-0.5 text-[10px] font-semibold uppercase ${
+                                                item.status === 'matched'
+                                                  ? 'bg-emerald-100 text-emerald-800'
+                                                  : item.status === 'uncertain'
+                                                    ? 'bg-violet-100 text-violet-800'
+                                                    : item.status === 'partial'
+                                                      ? 'bg-blue-100 text-blue-800'
+                                                      : 'bg-amber-100 text-amber-800'
+                                              }`}
+                                            >
+                                              {item.status === 'uncertain'
+                                                ? 'unverified'
+                                                : item.status}
+                                            </span>
+                                            <span className="font-semibold">
+                                              {item.label}
+                                              {item.mandatory ? ' (Mandatory)' : ''}
+                                            </span>
+                                            : {item.evidence}
+                                          </li>
+                                        )
+                                      )}
+                                    </ul>
+                                  </div>
+                                )}
+                              </div>
+                            ) : null}
+                          </div>
+                        )}
+
+                        {isInterviewOpen && (
+                          <form
+                            onSubmit={(e) =>
+                              handleScheduleInterviewSubmit(e, app.id)
+                            }
+                            className="mt-3 grid gap-2.5 rounded-xl border border-indigo-100 bg-indigo-50/40 p-3 sm:grid-cols-3"
+                          >
+                            <div>
+                              <label className="mb-1 block text-[11px] font-semibold text-slate-700">
+                                Date &amp; Time *
+                              </label>
+                              <input
+                                type="datetime-local"
+                                required
+                                value={interviewScheduledAt}
+                                onChange={(e) =>
+                                  setInterviewScheduledAt(e.target.value)
+                                }
+                                className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900 focus:border-indigo-500 focus:outline-none"
+                              />
+                            </div>
+                            <div>
+                              <label className="mb-1 block text-[11px] font-semibold text-slate-700">
+                                Meeting Link (optional)
+                              </label>
+                              <input
+                                type="text"
+                                value={interviewMeetingLink}
+                                onChange={(e) =>
+                                  setInterviewMeetingLink(e.target.value)
+                                }
+                                placeholder="https://meet.example.com/panel"
+                                className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900 focus:border-indigo-500 focus:outline-none"
+                              />
+                            </div>
+                            <div>
+                              <label className="mb-1 block text-[11px] font-semibold text-slate-700">
+                                Notes (optional)
+                              </label>
+                              <div className="flex gap-2">
+                                <input
+                                  type="text"
+                                  value={interviewNotes}
+                                  onChange={(e) =>
+                                    setInterviewNotes(e.target.value)
+                                  }
+                                  placeholder="Panel interview notes"
+                                  className="min-w-0 flex-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900 focus:border-indigo-500 focus:outline-none"
+                                />
+                                <button
+                                  type="submit"
+                                  disabled={interviewSaving}
+                                  className="shrink-0 rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-60"
+                                >
+                                  {interviewSaving ? 'Saving...' : 'Confirm'}
+                                </button>
+                              </div>
+                            </div>
+                          </form>
+                        )}
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
             </div>
+          )}
+
+          {route === 'employer-settings' && (
+            <AccountPasswordSettingsCard user={user} />
           )}
 
           <dl className="mt-5 grid gap-3 rounded-2xl border border-slate-200/80 bg-slate-50/80 p-4 text-xs sm:grid-cols-2">
@@ -1245,26 +2497,44 @@ const TemporaryEmployerRouteView: React.FC<TemporaryEmployerRouteViewProps> = ({
 
 export const App: React.FC = () => {
   const [currentUser, setCurrentUser] = useState<AuthenticatedUser | null>(
-    loadStoredSession
+    null
   );
+  const [isAuthChecking, setIsAuthChecking] = useState<boolean>(true);
   const [seekerProfile, setSeekerProfile] = useState<JobSeekerProfile>(
-    loadStoredSeekerProfile
+    INITIAL_JOB_SEEKER_PROFILE
   );
   const [savedCv, setSavedCv] = useState<UploadedCvSummary | null>(
-    loadStoredCvSummary
+    null
   );
-  const [savedJobIds, setSavedJobIds] = useState<string[]>(
-    loadStoredSavedJobIds
-  );
+  const [savedJobIds, setSavedJobIds] = useState<string[]>([]);
+  const [employerOrganization, setEmployerOrganization] =
+    useState<EmployerOrganizationProfile | null>(null);
+  const [employerCandidates, setEmployerCandidates] = useState<
+    EmployerCandidateItem[] | null
+  >(null);
   const [employerVacancies, setEmployerVacancies] = useState<
     EmployerVacancyItem[]
-  >(loadStoredEmployerVacancies);
-  const [jobListings, setJobListings] = useState<RecommendedJobItem[]>(
-    loadStoredJobListings
+  >([]);
+  const [adminStats, setAdminStats] = useState<AdminStatsSummary | null>(null);
+  const [adminUsers, setAdminUsers] = useState<AdminUserItem[]>([]);
+  const [adminOrganizations, setAdminOrganizations] = useState<
+    AdminOrganizationItem[]
+  >([]);
+  const [adminFields, setAdminFields] = useState<AdminProfessionalFieldItem[]>(
+    []
   );
+  const [adminAuditLogs, setAdminAuditLogs] = useState<AdminAuditEventItem[]>(
+    []
+  );
+  const [adminLoading, setAdminLoading] = useState(false);
+  const [adminLoadError, setAdminLoadError] = useState<string | null>(null);
+  const [jobListings, setJobListings] = useState<RecommendedJobItem[]>(
+    []
+  );
+  const [ineligibleJobs, setIneligibleJobs] = useState<RecommendedJobItem[]>([]);
   const [sharedApplications, setSharedApplications] = useState<
     SharedApplicationRecord[]
-  >(loadStoredSharedApplications);
+  >([]);
   const [activeScreen, setActiveScreen] = useState<ScreenRoute>(() =>
     parseScreenFromHash(window.location.hash)
   );
@@ -1276,33 +2546,29 @@ export const App: React.FC = () => {
   const [dashboardAccessNotice, setDashboardAccessNotice] = useState<
     string | null
   >(null);
+  const [accountDataError, setAccountDataError] = useState<string | null>(null);
+  const [accountDataLoading, setAccountDataLoading] = useState(false);
   const [seekerNavContext, setSeekerNavContext] =
     useState<SeekerNavigationContext | null>(null);
   const [employerNavContext, setEmployerNavContext] =
     useState<EmployerNavigationContext | null>(null);
 
-  const recommendedCandidates = useMemo(
-    () => buildRecommendedCandidates(seekerProfile),
-    [seekerProfile]
-  );
+  const recommendedCandidates = useMemo(() => {
+    if (currentUser?.role === 'EMPLOYER') {
+      return employerCandidates ?? [];
+    }
+    return [];
+  }, [currentUser?.role, employerCandidates, seekerProfile]);
 
-  // Applications belonging to the signed-in Job Seeker (or Sarah Ahmed's default prototype records)
+  // Applications belonging to the signed-in Job Seeker
   const seekerApplications = useMemo(() => {
+    if (!currentUser) return [];
     const emailLower = (
-      currentUser?.email ||
-      seekerProfile.personal.email ||
-      'sarah.ahmed@talentbridge.demo'
+      currentUser.email || seekerProfile.personal.email
     ).toLowerCase();
-    const matched = sharedApplications.filter(
+    return sharedApplications.filter(
       (app) => app.candidateEmail.toLowerCase() === emailLower
     );
-    return matched.length > 0
-      ? matched
-      : sharedApplications.filter(
-          (app) =>
-            app.candidateEmail.toLowerCase() ===
-            'sarah.ahmed@talentbridge.demo'
-        );
   }, [sharedApplications, currentUser, seekerProfile]);
 
   useEffect(() => {
@@ -1313,8 +2579,208 @@ export const App: React.FC = () => {
     return () => window.removeEventListener('hashchange', handleHashChange);
   }, []);
 
-  // Enforce role-based route protection for dashboards and role sub-routes
+  // Verify active HTTP-only cookie session with GET /api/auth/me on startup
   useEffect(() => {
+    let cancelled = false;
+    fetchCurrentUser()
+      .then((user) => {
+        if (!cancelled) {
+          setCurrentUser(user);
+        }
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setIsAuthChecking(false);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  // Handle session expiration events dispatched by the centralized API client
+  useEffect(() => {
+    const handleSessionExpired = () => {
+      setCurrentUser(null);
+      setSeekerProfile(INITIAL_JOB_SEEKER_PROFILE);
+      setSavedCv(null);
+      setSavedJobIds([]);
+      setJobListings([]);
+      setIneligibleJobs([]);
+      setEmployerOrganization(null);
+      setEmployerCandidates(null);
+      setEmployerVacancies([]);
+      setSharedApplications([]);
+      setAdminStats(null);
+      setAdminUsers([]);
+      setAdminOrganizations([]);
+      setAdminFields([]);
+      setAdminAuditLogs([]);
+      setAccountDataError(null);
+      setAccountDataLoading(false);
+      setLoginRedirectNotice(
+        'Your session has expired. Please sign in again to continue.'
+      );
+      window.location.hash = '#/login';
+      setActiveScreen('login');
+    };
+    window.addEventListener(SESSION_EXPIRED_EVENT, handleSessionExpired);
+    return () =>
+      window.removeEventListener(SESSION_EXPIRED_EVENT, handleSessionExpired);
+  }, []);
+
+  // Hydrate Job Seeker profile, CV, jobs, bookmarks & applications from backend API when signed in
+  useEffect(() => {
+    if (!currentUser || currentUser.role !== 'JOB_SEEKER') {
+      return;
+    }
+
+    let cancelled = false;
+
+    setAccountDataError(null);
+    setAccountDataLoading(true);
+    setSeekerProfile(loadStoredSeekerProfile(currentUser.userId));
+    setSavedCv(loadStoredCvSummary(currentUser.userId));
+    setSavedJobIds(loadStoredSavedJobIds(currentUser.userId));
+    setJobListings(loadStoredJobListings(currentUser.userId));
+    setSharedApplications(loadStoredSharedApplications(currentUser.userId));
+
+    Promise.allSettled([
+      fetchMyProfile(),
+      fetchSavedCv(),
+      fetchSeekerJobs(),
+      fetchMyApplications(),
+    ]).then(([profileResult, cvResult, jobsResult, appsResult]) => {
+      if (cancelled) return;
+
+      if (profileResult.status === 'fulfilled') {
+        setSeekerProfile(profileResult.value.profile);
+        saveStoredSeekerProfile(profileResult.value.profile, currentUser?.userId);
+      }
+      if (cvResult.status === 'fulfilled') {
+        setSavedCv(cvResult.value);
+        saveStoredCvSummary(cvResult.value, currentUser?.userId);
+      }
+      if (jobsResult.status === 'fulfilled') {
+        setJobListings(jobsResult.value.jobs);
+        setIneligibleJobs(jobsResult.value.ineligibleJobs ?? []);
+        saveStoredJobListings(jobsResult.value.jobs, currentUser?.userId);
+        setSavedJobIds(jobsResult.value.savedJobIds);
+        saveStoredSavedJobIds(jobsResult.value.savedJobIds, currentUser?.userId);
+      }
+      if (appsResult.status === 'fulfilled') {
+        setSharedApplications(appsResult.value);
+        saveStoredSharedApplications(appsResult.value, currentUser?.userId);
+      }
+      if ([profileResult, cvResult, jobsResult, appsResult].some((result) => result.status === 'rejected')) {
+        setAccountDataError(
+          'Some account data could not be refreshed. Saved data for this account may be out of date.'
+        );
+      }
+      setAccountDataLoading(false);
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [currentUser?.userId, currentUser?.role]);
+
+  // Hydrate Employer organization, vacancies, recommended candidates & applications from backend API when signed in
+  useEffect(() => {
+    if (!currentUser || currentUser.role !== 'EMPLOYER') {
+      return;
+    }
+
+    let cancelled = false;
+
+    setAccountDataError(null);
+    setAccountDataLoading(true);
+    setEmployerVacancies(loadStoredEmployerVacancies(currentUser.userId));
+    setSharedApplications(loadStoredSharedApplications(currentUser.userId));
+
+    fetchEmployerOverview()
+      .then((overview) => {
+        if (cancelled) return;
+        setEmployerOrganization(overview.organization);
+        setEmployerVacancies(overview.vacancies);
+        saveStoredEmployerVacancies(overview.vacancies, currentUser?.userId);
+        setEmployerCandidates(overview.candidates);
+        setSharedApplications(overview.applications);
+        saveStoredSharedApplications(overview.applications, currentUser?.userId);
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setAccountDataError(
+            'Employer data could not be refreshed. Saved data for this account may be out of date.'
+          );
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setAccountDataLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [currentUser?.userId, currentUser?.role]);
+
+  // Hydrate Admin governance overview when signed in as ADMIN
+  const refreshAdminOverview = async () => {
+    setAdminLoading(true);
+    setAdminLoadError(null);
+    try {
+      const overview = await fetchAdminOverview();
+      setAdminStats(overview.stats);
+      setAdminUsers(overview.users);
+      setAdminOrganizations(overview.organizations);
+      setAdminFields(overview.fields);
+      setAdminAuditLogs(overview.auditLogs);
+    } catch (error) {
+      setAdminLoadError(error instanceof Error ? error.message : 'Unable to load admin data.');
+      throw error;
+    } finally {
+      setAdminLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    if (!currentUser || currentUser.role !== 'ADMIN') {
+      return;
+    }
+
+    let cancelled = false;
+    setAdminLoading(true);
+    setAdminLoadError(null);
+    fetchAdminOverview()
+      .then((overview) => {
+        if (cancelled) return;
+        setAdminStats(overview.stats);
+        setAdminUsers(overview.users);
+        setAdminOrganizations(overview.organizations);
+        setAdminFields(overview.fields);
+        setAdminAuditLogs(overview.auditLogs);
+      })
+      .catch((error: unknown) => {
+        if (!cancelled) {
+          setAdminLoadError(
+            error instanceof Error ? error.message : 'Unable to load admin data.'
+          );
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setAdminLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [currentUser?.userId, currentUser?.role]);
+
+  // Enforce role-based route protection once startup authentication check completes
+  useEffect(() => {
+    if (isAuthChecking) return;
+
     const requiresDashboardAuth = isDashboardRoute(activeScreen);
     const requiresSeekerAuth = isSeekerPlaceholderRoute(activeScreen);
     const requiresEmployerAuth = isEmployerPlaceholderRoute(activeScreen);
@@ -1339,9 +2805,9 @@ export const App: React.FC = () => {
     }
 
     const requiredRole: UserRole = requiresSeekerAuth
-      ? 'job_seeker'
+      ? 'JOB_SEEKER'
       : requiresEmployerAuth
-        ? 'employer'
+        ? 'EMPLOYER'
         : DASHBOARD_ROUTE_TO_ROLE[activeScreen as DashboardScreenRoute];
 
     if (currentUser.role !== requiredRole) {
@@ -1355,7 +2821,7 @@ export const App: React.FC = () => {
       }
       setActiveScreen(allowedRoute);
     }
-  }, [activeScreen, currentUser]);
+  }, [activeScreen, currentUser, isAuthChecking]);
 
   const navigateToRegister = () => {
     setLoginRedirectNotice(null);
@@ -1396,9 +2862,9 @@ export const App: React.FC = () => {
       return;
     }
     const roleLabel =
-      targetRole === 'job_seeker'
+      targetRole === 'JOB_SEEKER'
         ? 'Job Seeker'
-        : targetRole === 'employer'
+        : targetRole === 'EMPLOYER'
           ? 'Employer'
           : 'Administrator';
     navigateToLogin(
@@ -1408,10 +2874,22 @@ export const App: React.FC = () => {
 
   const handleLoginSuccess = (
     user: AuthenticatedUser,
-    rememberMe: boolean
+    _rememberMe: boolean
   ) => {
-    saveStoredSession(user, rememberMe);
+    setSeekerProfile(INITIAL_JOB_SEEKER_PROFILE);
+    setSavedCv(null);
+    setSavedJobIds([]);
+    setJobListings([]);
+    setIneligibleJobs([]);
+    setSharedApplications([]);
+    setEmployerVacancies([]);
+    setEmployerOrganization(null);
+    setEmployerCandidates(null);
+    setAccountDataError(null);
+    setAccountDataLoading(false);
     setCurrentUser(user);
+    setEmployerOrganization(null);
+    setEmployerCandidates(null);
     setLoginRedirectNotice(null);
     setDashboardAccessNotice(null);
     setSeekerNavContext(null);
@@ -1422,167 +2900,342 @@ export const App: React.FC = () => {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  const handleLogoutToLanding = () => {
-    clearStoredSession();
+  const handleLogoutToLanding = async () => {
+    await logoutUser();
     setCurrentUser(null);
+    setSeekerProfile(INITIAL_JOB_SEEKER_PROFILE);
+    setSavedCv(null);
+    setSavedJobIds([]);
+    setJobListings([]);
+    setIneligibleJobs([]);
+    setEmployerOrganization(null);
+    setEmployerCandidates(null);
+    setEmployerVacancies([]);
+    setSharedApplications([]);
+    setAdminStats(null);
+    setAdminUsers([]);
+    setAdminOrganizations([]);
+    setAdminFields([]);
+    setAdminAuditLogs([]);
     setDashboardAccessNotice(null);
+    setAccountDataError(null);
+    setAccountDataLoading(false);
     setLoginRedirectNotice(null);
     setSeekerNavContext(null);
     setEmployerNavContext(null);
     navigateToLanding();
   };
 
-  const handleUpdateSeekerProfile = (nextProfile: JobSeekerProfile) => {
-    setSeekerProfile(nextProfile);
-    saveStoredSeekerProfile(nextProfile);
-
-    if (currentUser?.role === 'job_seeker') {
-      const updatedUser: AuthenticatedUser = {
-        ...currentUser,
-        fullName: nextProfile.personal.fullName || currentUser.fullName,
-        email: nextProfile.personal.email || currentUser.email,
-        organizationOrField: `${nextProfile.professional.currentJobTitle} • ${nextProfile.personal.location}`,
-      };
-      setCurrentUser(updatedUser);
-      const hasPersistentSession = Boolean(
-        window.localStorage.getItem(SESSION_STORAGE_KEY)
-      );
-      saveStoredSession(updatedUser, hasPersistentSession);
-    }
+  const refreshSeekerJobsFromApi = () => {
+    if (currentUser?.role !== 'JOB_SEEKER') return;
+    fetchSeekerJobs()
+      .then((res) => {
+        setJobListings(res.jobs);
+        setIneligibleJobs(res.ineligibleJobs ?? []);
+        saveStoredJobListings(res.jobs, currentUser?.userId);
+        setSavedJobIds(res.savedJobIds);
+        saveStoredSavedJobIds(res.savedJobIds, currentUser?.userId);
+      })
+      .catch(() => {
+        setAccountDataError(
+          'Job recommendations could not be refreshed. Saved data for this account may be out of date.'
+        );
+      });
   };
 
-  const handleConfirmCvData = (
+  const handleUpdateSeekerProfile = async (nextProfile: JobSeekerProfile) => {
+    const response = await updateMyProfile(nextProfile);
+    setSeekerProfile(response.profile);
+    saveStoredSeekerProfile(response.profile, currentUser?.userId);
+
+    if (response.user) {
+      setCurrentUser(response.user);
+    } else if (currentUser?.role === 'JOB_SEEKER') {
+      const updatedUser: AuthenticatedUser = {
+        ...currentUser,
+        fullName: response.profile.personal.fullName || currentUser.fullName,
+        email: response.profile.personal.email || currentUser.email,
+        organizationOrField: `${response.profile.professional.currentJobTitle} • ${response.profile.personal.location}`,
+      };
+      setCurrentUser(updatedUser);
+    }
+
+    refreshSeekerJobsFromApi();
+  };
+
+  const handleUpdateSeekerDiscoverability = async (isDiscoverable: boolean) => {
+    const response = await updateMyDiscoverability(isDiscoverable);
+    const updated = { ...seekerProfile, isDiscoverable: response.isDiscoverable };
+    setSeekerProfile(updated);
+    saveStoredSeekerProfile(updated, currentUser?.userId);
+  };
+
+  const handleConfirmCvData = async (
     updatedProfile: JobSeekerProfile,
     cvSummary: UploadedCvSummary
   ) => {
-    handleUpdateSeekerProfile(updatedProfile);
-    setSavedCv(cvSummary);
-    saveStoredCvSummary(cvSummary);
-  };
-
-  const handleToggleSaveJob = (job: RecommendedJobItem) => {
-    setSavedJobIds((prev) => {
-      const next = prev.includes(job.id)
-        ? prev.filter((id) => id !== job.id)
-        : [...prev, job.id];
-      saveStoredSavedJobIds(next);
-      return next;
+    const response = await confirmCvProfile(updatedProfile, {
+      fileName: cvSummary.fileName,
+      fileSizeBytes: cvSummary.fileSizeBytes,
+      fileFormat: cvSummary.fileFormat,
+      manuallyEditedCount: cvSummary.manuallyEditedCount,
     });
+
+    setSeekerProfile(response.profile);
+    saveStoredSeekerProfile(response.profile, currentUser?.userId);
+    setSavedCv(response.cvSummary);
+    saveStoredCvSummary(response.cvSummary, currentUser?.userId);
+
+    if (response.user) {
+      setCurrentUser(response.user);
+    }
+
+    refreshSeekerJobsFromApi();
   };
 
-  const handleSaveEmployerVacancy = (
+  const handleDeleteCv = async () => {
+    await deleteCvApi();
+    setSavedCv(null);
+    saveStoredCvSummary(null, currentUser?.userId);
+  };
+
+  const handleDeleteSeekerProfileData = async () => {
+    const response = await deleteMyProfile();
+    setSeekerProfile(response.profile);
+    saveStoredSeekerProfile(response.profile, currentUser?.userId);
+    if (response.user) {
+      setCurrentUser(response.user);
+    }
+    refreshSeekerJobsFromApi();
+  };
+
+  const handleToggleSaveJob = async (job: RecommendedJobItem) => {
+    const wasSaved = savedJobIds.includes(job.id);
+    const optimisticNext = wasSaved
+      ? savedJobIds.filter((id) => id !== job.id)
+      : [...savedJobIds, job.id];
+    setSavedJobIds(optimisticNext);
+
+    try {
+      const res = await toggleSaveJobApi(job.id);
+      setSavedJobIds(res.savedJobIds);
+      saveStoredSavedJobIds(res.savedJobIds, currentUser?.userId);
+    } catch {
+      setSavedJobIds(savedJobIds);
+    }
+  };
+
+  const handleSaveEmployerVacancy = async (
     vacancy: EmployerVacancyItem,
     mode: 'draft' | 'publish'
-  ) => {
+  ): Promise<EmployerVacancyItem> => {
+    const payload = {
+      title: vacancy.title,
+      department: vacancy.department,
+      professionalField: vacancy.professionalField ?? '',
+      location: vacancy.location,
+      employmentType: vacancy.employmentType,
+      openings: vacancy.openings,
+      salaryRange: vacancy.salaryRange,
+      experienceLevel: vacancy.experienceLevel,
+      applicationDeadline: vacancy.applicationDeadline,
+      description:
+        vacancy.description ||
+        `${vacancy.title} role in ${vacancy.location}.`,
+      mode,
+      requirements: vacancy.requirements,
+    };
+
+    const response = vacancy.vacancyId
+      ? await updateEmployerVacancyApi(vacancy.id, payload)
+      : await createEmployerVacancyApi(payload);
+
+    const savedVacancy = response.vacancy;
+
     setEmployerVacancies((prev) => {
-      const next = [vacancy, ...prev];
-      saveStoredEmployerVacancies(next);
+      const filtered = prev.filter((item) => item.id !== savedVacancy.id);
+      const next = [savedVacancy, ...filtered];
+      saveStoredEmployerVacancies(next, currentUser?.userId);
       return next;
     });
 
-    if (mode === 'publish') {
-      const newRecommendedJob = convertVacancyToJobListing(
-        vacancy,
-        seekerProfile
-      );
-      setJobListings((prev) => {
-        const next = [newRecommendedJob, ...prev];
-        saveStoredJobListings(next);
-        return next;
+
+
+    fetchEmployerOverview()
+      .then((overview) => {
+        setEmployerOrganization(overview.organization);
+        setEmployerVacancies(overview.vacancies);
+        saveStoredEmployerVacancies(overview.vacancies, currentUser?.userId);
+        setEmployerCandidates(overview.candidates);
+        setSharedApplications(overview.applications);
+        saveStoredSharedApplications(overview.applications, currentUser?.userId);
+      })
+      .catch(() => {
+        // Ignore background refresh error
       });
+
+    return savedVacancy;
+  };
+
+  const handleUpdateEmployerVacancyStatus = async (
+    vacancyId: string,
+    nextStatus: EmployerVacancyStatus
+  ) => {
+    const response = await updateEmployerVacancyStatusApi(vacancyId, nextStatus);
+    const updated = response.vacancy;
+    setEmployerVacancies((prev) => {
+      const next = prev.map((vac) => (vac.id === updated.id ? updated : vac));
+      saveStoredEmployerVacancies(next, currentUser?.userId);
+      return next;
+    });
+  };
+
+  const handleUpdateOrganizationProfile = async (
+    payload: UpdateOrganizationPayload
+  ) => {
+    const response = await updateEmployerOrganizationApi(payload);
+    setEmployerOrganization(response.organization);
+    if (response.user) {
+      setCurrentUser(response.user);
     }
   };
 
-  const handleApplyToJob = (job: RecommendedJobItem) => {
-    const candidateName =
-      currentUser?.fullName || seekerProfile.personal.fullName || 'Sarah Ahmed';
-    const candidateEmail =
-      currentUser?.email ||
-      seekerProfile.personal.email ||
-      'sarah.ahmed@talentbridge.demo';
-
-    const existing = sharedApplications.find(
-      (app) =>
-        app.candidateEmail.toLowerCase() === candidateEmail.toLowerCase() &&
-        (app.jobId === job.id ||
-          (app.vacancyTitle.toLowerCase() === job.title.toLowerCase() &&
-            app.organization.toLowerCase() === job.organization.toLowerCase()))
-    );
-
-    if (existing) {
-      handleJobSeekerNavigate('applications', {
-        selectedApplication: {
-          id: existing.id,
-          jobTitle: existing.vacancyTitle,
-          organization: existing.organization,
-          location: existing.location,
-          appliedDate: existing.appliedDate,
-          status: existing.status,
-          matchScore: existing.matchScore,
-        },
-      });
-      return;
-    }
-
-    const newRecord: SharedApplicationRecord = {
-      id: `app-${Date.now().toString(36)}`,
-      jobId: job.id,
-      vacancyTitle: job.title,
-      organization: job.organization,
-      location: job.location,
-      candidateName,
-      candidateEmail,
-      appliedDate: new Date().toLocaleDateString('en-US', {
-        month: 'short',
-        day: 'numeric',
-        year: 'numeric',
-      }),
-      matchScore: job.matchScore,
-      status: 'Submitted',
-    };
-
+  const handleScheduleInterview = async (
+    applicationId: string,
+    payload: ScheduleInterviewPayload
+  ): Promise<ScheduledInterviewResult> => {
+    const response = await scheduleEmployerInterviewApi(applicationId, payload);
     setSharedApplications((prev) => {
-      const next = [newRecord, ...prev];
-      saveStoredSharedApplications(next);
+      const next = prev.map((app) =>
+        app.id === applicationId
+          ? { ...app, status: 'Interview Scheduled' as SharedRecruitmentStatus }
+          : app
+      );
+      saveStoredSharedApplications(next, currentUser?.userId);
       return next;
     });
+    return response.interview;
+  };
 
-    // Increment applicant count on the corresponding employer vacancy if matched
-    setEmployerVacancies((prev) => {
-      const next = prev.map((vac) => {
-        const matchesVac =
-          job.id === `job-${vac.id}` ||
-          vac.title.toLowerCase() === job.title.toLowerCase();
-        return matchesVac
-          ? { ...vac, applicantsCount: vac.applicantsCount + 1 }
-          : vac;
-      });
-      saveStoredEmployerVacancies(next);
+  const handleAdminCreateUser = async (payload: AdminCreateUserInput) => {
+    const created = await createAdminUserApi(payload);
+    setAdminUsers((users) => [created, ...users]);
+  };
+
+  const handleAdminUpdateUser = async (
+    userId: string,
+    payload: AdminUserIdentityInput
+  ) => {
+    const updated = await updateAdminUserApi(userId, payload);
+    setAdminUsers((users) => users.map((user) => user.id === updated.id ? updated : user));
+    setCurrentUser((user) =>
+      user?.id === updated.id
+        ? { ...user, fullName: updated.name, email: updated.email }
+        : user
+    );
+  };
+
+  const handleAdminUpdateUserStatus = async (
+    userId: string,
+    status: AdminAccountStatus
+  ) => {
+    const updated = await updateAdminUserStatusApi(userId, status);
+    setAdminUsers((users) => users.map((user) => user.id === updated.id ? updated : user));
+  };
+
+  const handleAdminUpdateUserRole = async (userId: string, role: UserRole) => {
+    await updateAdminUserRoleApi(userId, role);
+    await refreshAdminOverview();
+  };
+
+  const handleAdminUpdateOrganization = async (
+    organizationId: string,
+    payload: AdminOrganizationInput
+  ) => {
+    const updated = await updateAdminOrganizationApi(organizationId, payload);
+    setAdminOrganizations((organizations) =>
+      organizations.map((org) => org.id === updated.id ? updated : org)
+    );
+  };
+
+  const handleAdminDeactivateOrganization = async (organizationId: string) => {
+    const updated = await deactivateAdminOrganizationApi(organizationId);
+    setAdminOrganizations((organizations) =>
+      organizations.map((org) => org.id === updated.id ? updated : org)
+    );
+  };
+
+  const handleAdminCreateField = async (payload: {
+    name: string;
+    description?: string;
+    configuredRules?: string;
+  }) => {
+    const created = await createAdminFieldApi(payload);
+    setAdminFields((fields) => [...fields, created]);
+  };
+
+  const handleAdminUpdateField = async (
+    fieldId: string,
+    payload: { name: string; description?: string; configuredRules?: string }
+  ) => {
+    const updated = await updateAdminFieldApi(fieldId, payload);
+    setAdminFields((fields) => fields.map((field) => field.id === updated.id ? updated : field));
+  };
+
+  const handleAdminDeactivateField = async (fieldId: string) => {
+    const updated = await deactivateAdminFieldApi(fieldId);
+    setAdminFields((fields) => fields.map((field) => field.id === updated.id ? updated : field));
+  };
+
+  const handleApplyToJob = async (job: RecommendedJobItem) => {
+    const response = await applyToVacancyApi(job.id);
+    const savedApp = response.application;
+
+    setSharedApplications((prev) => {
+      const filtered = prev.filter((item) => item.id !== savedApp.id);
+      const next = [savedApp, ...filtered];
+      saveStoredSharedApplications(next, currentUser?.userId);
       return next;
     });
 
     handleJobSeekerNavigate('applications', {
       selectedApplication: {
-        id: newRecord.id,
-        jobTitle: newRecord.vacancyTitle,
-        organization: newRecord.organization,
-        location: newRecord.location,
-        appliedDate: newRecord.appliedDate,
-        status: newRecord.status,
-        matchScore: newRecord.matchScore,
+        id: savedApp.id,
+        jobTitle: savedApp.vacancyTitle,
+        organization: savedApp.organization,
+        location: savedApp.location,
+        appliedDate: savedApp.appliedDate,
+        status: savedApp.status,
+        matchScore: savedApp.matchScore,
       },
     });
   };
 
-  const handleUpdateApplicationStatus = (
+  const handleWithdrawApplication = async (applicationId: string) => {
+    const response = await withdrawApplicationApi(applicationId);
+    const updated = response.application;
+
+    setSharedApplications((prev) => {
+      const next = prev.map((app) =>
+        app.id === updated.id ? updated : app
+      );
+      saveStoredSharedApplications(next, currentUser?.userId);
+      return next;
+    });
+  };
+
+  const handleUpdateApplicationStatus = async (
     applicationId: string,
     nextStatus: SharedRecruitmentStatus
   ) => {
+    const response = await updateEmployerApplicationStatusApi(
+      applicationId,
+      nextStatus
+    );
+    const updated = response.application;
     setSharedApplications((prev) => {
-      const next = prev.map((app) =>
-        app.id === applicationId ? { ...app, status: nextStatus } : app
-      );
-      saveStoredSharedApplications(next);
+      const next = prev.map((app) => (app.id === updated.id ? updated : app));
+      saveStoredSharedApplications(next, currentUser?.userId);
       return next;
     });
   };
@@ -1698,6 +3351,33 @@ export const App: React.FC = () => {
   };
 
   const renderScreen = () => {
+    const isProtectedRoute =
+      isDashboardRoute(activeScreen) ||
+      isSeekerPlaceholderRoute(activeScreen) ||
+      isEmployerPlaceholderRoute(activeScreen);
+
+    if (isAuthChecking && isProtectedRoute) {
+      return (
+        <div className="bg-hero-mesh flex min-h-screen flex-col items-center justify-center px-4 text-center">
+          <div className="rounded-3xl border border-slate-200/90 bg-white px-8 py-8 shadow-elevated">
+            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-indigo-50 text-indigo-600">
+              <Loader2 className="h-6 w-6 animate-spin" />
+            </div>
+            <p className="mt-4 font-display text-base font-bold text-slate-900">
+              Verifying your session...
+            </p>
+            <p className="mt-1 text-xs text-slate-500">
+              Checking authentication with TalentBridge AI
+            </p>
+          </div>
+        </div>
+      );
+    }
+
+    if (isProtectedRoute && !currentUser) {
+      return null;
+    }
+
     if (activeScreen === 'register') {
       return (
         <RegistrationPage
@@ -1721,7 +3401,7 @@ export const App: React.FC = () => {
 
     if (
       activeScreen === 'dashboard-job-seeker' &&
-      currentUser?.role === 'job_seeker'
+      currentUser?.role === 'JOB_SEEKER'
     ) {
       return (
         <JobSeekerDashboard
@@ -1730,7 +3410,7 @@ export const App: React.FC = () => {
           jobListings={jobListings}
           applications={seekerApplications}
           savedJobIds={savedJobIds}
-          accessNotice={dashboardAccessNotice}
+          accessNotice={accountDataLoading ? 'Loading your account data…' : accountDataError || dashboardAccessNotice}
           onToggleSaveJob={handleToggleSaveJob}
           onNavigate={handleJobSeekerNavigate}
           onNavigateToLanding={navigateToLanding}
@@ -1741,7 +3421,7 @@ export const App: React.FC = () => {
 
     if (
       activeScreen === 'seeker-profile' &&
-      currentUser?.role === 'job_seeker'
+      currentUser?.role === 'JOB_SEEKER'
     ) {
       return (
         <ProfilePage
@@ -1750,6 +3430,7 @@ export const App: React.FC = () => {
           recommendedJobsCount={jobListings.length}
           applicationsCount={seekerApplications.length}
           onUpdateProfile={handleUpdateSeekerProfile}
+          onUpdateDiscoverability={handleUpdateSeekerDiscoverability}
           onNavigate={handleJobSeekerNavigate}
           onNavigateToLanding={navigateToLanding}
           onLogout={handleLogoutToLanding}
@@ -1757,7 +3438,7 @@ export const App: React.FC = () => {
       );
     }
 
-    if (activeScreen === 'seeker-cv' && currentUser?.role === 'job_seeker') {
+    if (activeScreen === 'seeker-cv' && currentUser?.role === 'JOB_SEEKER') {
       return (
         <CVUploadPage
           user={currentUser}
@@ -1766,6 +3447,7 @@ export const App: React.FC = () => {
           recommendedJobsCount={jobListings.length}
           applicationsCount={seekerApplications.length}
           onConfirmCvData={handleConfirmCvData}
+          onDeleteCv={handleDeleteCv}
           onNavigate={handleJobSeekerNavigate}
           onNavigateToLanding={navigateToLanding}
           onLogout={handleLogoutToLanding}
@@ -1776,7 +3458,7 @@ export const App: React.FC = () => {
     if (
       (activeScreen === 'seeker-recommended-jobs' ||
         activeScreen === 'seeker-find-jobs') &&
-      currentUser?.role === 'job_seeker'
+      currentUser?.role === 'JOB_SEEKER'
     ) {
       return (
         <RecommendedJobsPage
@@ -1788,10 +3470,16 @@ export const App: React.FC = () => {
           user={currentUser}
           profile={seekerProfile}
           jobListings={jobListings}
+          ineligibleJobs={ineligibleJobs}
           savedJobIds={savedJobIds}
+          appliedJobIds={seekerApplications
+            .filter((app) => app.status !== 'Withdrawn')
+            .map((app) => app.jobId)}
           applicationsCount={seekerApplications.length}
+          accessNotice={accountDataLoading ? 'Loading your account data…' : accountDataError}
           initialSearchQuery={seekerNavContext?.searchQuery}
           onToggleSaveJob={handleToggleSaveJob}
+          onApplyJob={handleApplyToJob}
           onNavigate={handleJobSeekerNavigate}
           onNavigateToLanding={navigateToLanding}
           onLogout={handleLogoutToLanding}
@@ -1801,13 +3489,14 @@ export const App: React.FC = () => {
 
     if (
       isSeekerPlaceholderRoute(activeScreen) &&
-      currentUser?.role === 'job_seeker'
+      currentUser?.role === 'JOB_SEEKER'
     ) {
       return (
         <TemporarySeekerRouteView
           route={activeScreen}
           user={currentUser}
           jobListings={jobListings}
+          ineligibleJobs={ineligibleJobs}
           applications={seekerApplications}
           context={seekerNavContext}
           onBackToDashboard={() => handleJobSeekerNavigate('overview')}
@@ -1815,6 +3504,8 @@ export const App: React.FC = () => {
             handleJobSeekerNavigate('recommended-jobs')
           }
           onApplyJob={handleApplyToJob}
+          onWithdrawApplication={handleWithdrawApplication}
+          onDeleteProfileData={handleDeleteSeekerProfileData}
           onBackToHome={navigateToLanding}
           onLogout={handleLogoutToLanding}
         />
@@ -1823,15 +3514,16 @@ export const App: React.FC = () => {
 
     if (
       activeScreen === 'dashboard-employer' &&
-      currentUser?.role === 'employer'
+      currentUser?.role === 'EMPLOYER'
     ) {
       return (
         <EmployerDashboard
           user={currentUser}
+          organization={employerOrganization}
           vacancies={employerVacancies}
           candidates={recommendedCandidates}
           applications={sharedApplications}
-          accessNotice={dashboardAccessNotice}
+          accessNotice={accountDataLoading ? 'Loading your account data…' : accountDataError || dashboardAccessNotice}
           onNavigate={handleEmployerNavigate}
           onNavigateToLanding={navigateToLanding}
           onLogout={handleLogoutToLanding}
@@ -1841,14 +3533,17 @@ export const App: React.FC = () => {
 
     if (
       activeScreen === 'employer-create-vacancy' &&
-      currentUser?.role === 'employer'
+      currentUser?.role === 'EMPLOYER'
     ) {
       return (
         <CreateVacancyPage
+          key={employerNavContext?.selectedVacancy?.id ?? 'new-vacancy'}
           user={currentUser}
+          organizationName={employerOrganization?.name}
           vacanciesCount={employerVacancies.length}
           applicantsCount={sharedApplications.length}
           recommendedCandidatesCount={recommendedCandidates.length}
+          editingVacancy={employerNavContext?.selectedVacancy ?? null}
           onSaveVacancy={handleSaveEmployerVacancy}
           onNavigate={handleEmployerNavigate}
           onNavigateToLanding={navigateToLanding}
@@ -1859,26 +3554,66 @@ export const App: React.FC = () => {
 
     if (
       isEmployerPlaceholderRoute(activeScreen) &&
-      currentUser?.role === 'employer'
+      currentUser?.role === 'EMPLOYER'
     ) {
       return (
         <TemporaryEmployerRouteView
           route={activeScreen}
           user={currentUser}
+          organization={employerOrganization}
           vacancies={employerVacancies}
           candidates={recommendedCandidates}
           applications={sharedApplications}
           context={employerNavContext}
+          onUpdateOrganization={handleUpdateOrganizationProfile}
+          onUpdateVacancyStatus={handleUpdateEmployerVacancyStatus}
           onUpdateApplicationStatus={handleUpdateApplicationStatus}
+          onScheduleInterview={handleScheduleInterview}
           onSelectCandidate={(cand) =>
             handleEmployerNavigate('recommended-candidates', {
               selectedCandidate: cand,
+            })
+          }
+          onEditVacancy={(vac) =>
+            handleEmployerNavigate('create-vacancy', {
+              selectedVacancy: vac,
             })
           }
           onBackToDashboard={() => handleEmployerNavigate('overview')}
           onCreateVacancy={() => handleEmployerNavigate('create-vacancy')}
           onOpenPipeline={() => handleEmployerNavigate('recruitment-pipeline')}
           onBackToHome={navigateToLanding}
+          onLogout={handleLogoutToLanding}
+        />
+      );
+    }
+
+    if (
+      activeScreen === 'dashboard-admin' &&
+      currentUser?.role === 'ADMIN'
+    ) {
+      return (
+        <AdminDashboard
+          user={currentUser}
+          stats={adminStats}
+          users={adminUsers}
+          organizations={adminOrganizations}
+          fields={adminFields}
+          auditLogs={adminAuditLogs}
+          isLoading={adminLoading}
+          overviewLoadError={adminLoadError}
+          accessNotice={dashboardAccessNotice}
+          onRefresh={refreshAdminOverview}
+          onCreateUser={handleAdminCreateUser}
+          onUpdateUser={handleAdminUpdateUser}
+          onUpdateUserStatus={handleAdminUpdateUserStatus}
+          onUpdateUserRole={handleAdminUpdateUserRole}
+          onUpdateOrganization={handleAdminUpdateOrganization}
+          onDeactivateOrganization={handleAdminDeactivateOrganization}
+          onCreateField={handleAdminCreateField}
+          onUpdateField={handleAdminUpdateField}
+          onDeactivateField={handleAdminDeactivateField}
+          onNavigateToLanding={navigateToLanding}
           onLogout={handleLogoutToLanding}
         />
       );
@@ -1911,10 +3646,10 @@ export const App: React.FC = () => {
           <BenefitsSection />
           <HowItWorksSection />
           <FeaturedOpportunitiesSection
-            onOpenSeekerPortal={() => handleLandingPortalIntent('job_seeker')}
+            onOpenSeekerPortal={() => handleLandingPortalIntent('JOB_SEEKER')}
           />
           <EmployersSection
-            onOpenEmployerPortal={() => handleLandingPortalIntent('employer')}
+            onOpenEmployerPortal={() => handleLandingPortalIntent('EMPLOYER')}
           />
         </main>
 

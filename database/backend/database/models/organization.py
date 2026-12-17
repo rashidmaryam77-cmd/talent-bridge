@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from typing import TYPE_CHECKING, Optional
 
-from sqlalchemy import DateTime, ForeignKey, Integer, Text, func
+from sqlalchemy import CheckConstraint, DateTime, ForeignKey, Integer, Text, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from backend.database.connection import Base
@@ -24,6 +24,9 @@ class Organization(Base):
     """Represents an employer-owned organization (`organizations` table)."""
 
     __tablename__ = "organizations"
+    __table_args__ = (
+        CheckConstraint("status IN ('ACTIVE', 'INACTIVE')", name="ck_organizations_status"),
+    )
 
     # Primary key: auto-incrementing integer identifier for the organization.
     organization_id: Mapped[int] = mapped_column(
@@ -46,6 +49,7 @@ class Organization(Base):
     organization_type: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     location: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     description: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    status: Mapped[str] = mapped_column(Text, server_default="ACTIVE", nullable=False)
 
     # Creation timestamp: defaults to current UTC time on insert.
     created_at: Mapped[datetime] = mapped_column(

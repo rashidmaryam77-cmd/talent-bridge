@@ -33,9 +33,10 @@ import {
   formatYearMonth,
   getUserInitials,
   JOB_TYPE_OPTIONS,
-  PROFESSIONAL_FIELD_OPTIONS,
   SUGGESTED_SKILLS,
 } from '../data/jobSeekerProfileData';
+import { ApiError } from '../services/api';
+import { useProfessionalFields } from '../services/professionalFieldsService';
 import { AuthenticatedUser } from '../types/auth';
 import {
   CertificationEntry,
@@ -51,7 +52,8 @@ interface ProfilePageProps {
   profile: JobSeekerProfile;
   recommendedJobsCount?: number;
   applicationsCount?: number;
-  onUpdateProfile: (nextProfile: JobSeekerProfile) => void;
+  onUpdateProfile: (nextProfile: JobSeekerProfile) => Promise<void> | void;
+  onUpdateDiscoverability: (isDiscoverable: boolean) => Promise<void>;
   onNavigate: (
     route: SeekerDestinationRoute,
     context?: SeekerNavigationContext
@@ -85,10 +87,12 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
   recommendedJobsCount,
   applicationsCount,
   onUpdateProfile,
+  onUpdateDiscoverability,
   onNavigate,
   onNavigateToLanding,
   onLogout,
 }) => {
+  const fieldCatalog = useProfessionalFields();
   const [isEditing, setIsEditing] = useState(false);
   const [draft, setDraft] = useState<JobSeekerProfile>(() =>
     cloneProfile(profile)
@@ -98,12 +102,14 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
   const [avatarError, setAvatarError] = useState<string | null>(null);
   const [errors, setErrors] = useState<ValidationErrors>({});
   const [isSaving, setIsSaving] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const [discoverabilityError, setDiscoverabilityError] = useState<string | null>(null);
+  const [isUpdatingDiscoverability, setIsUpdatingDiscoverability] = useState(false);
   const [saveSuccessMessage, setSaveSuccessMessage] = useState<string | null>(
     null
   );
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
-  const saveTimerRef = useRef<number | null>(null);
 
   // Sync draft with incoming saved profile when not actively editing
   useEffect(() => {
@@ -111,14 +117,6 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
       setDraft(cloneProfile(profile));
     }
   }, [profile, isEditing]);
-
-  useEffect(() => {
-    return () => {
-      if (saveTimerRef.current !== null) {
-        window.clearTimeout(saveTimerRef.current);
-      }
-    };
-  }, []);
 
   const displayedProfile = isEditing ? draft : profile;
   const completeness = useMemo(
@@ -170,6 +168,28 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
     setSkillHintError(null);
     setAvatarError(null);
     setIsEditing(false);
+  };
+
+  const handleDiscoverabilityChange = async () => {
+    setDiscoverabilityError(null);
+    setSaveSuccessMessage(null);
+    setIsUpdatingDiscoverability(true);
+    try {
+      await onUpdateDiscoverability(!profile.isDiscoverable);
+      setSaveSuccessMessage(
+        !profile.isDiscoverable
+          ? 'Your discoverability setting is enabled.'
+          : 'Your discoverability setting is disabled.'
+      );
+    } catch (error) {
+      setDiscoverabilityError(
+        error instanceof ApiError
+          ? error.message
+          : 'Unable to update discoverability. Please try again.'
+      );
+    } finally {
+      setIsUpdatingDiscoverability(false);
+    }
   };
 
   const validateProfile = (candidate: JobSeekerProfile): ValidationErrors => {
@@ -328,7 +348,7 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
     return nextErrors;
   };
 
-  const handleSaveProfile = (event?: React.FormEvent) => {
+  const handleSaveProfile = async (event?: React.FormEvent) => {
     event?.preventDefault();
     if (isSaving) return;
 
@@ -341,6 +361,8 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
     }
 
     setErrors({});
+    setSaveError(null);
+    setSaveSuccessMessage(null);
     setIsSaving(true);
 
     const sanitized: JobSeekerProfile = {
@@ -384,16 +406,24 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
       },
     };
 
-    saveTimerRef.current = window.setTimeout(() => {
-      onUpdateProfile(sanitized);
+    try {
+      await onUpdateProfile(sanitized);
       setDraft(cloneProfile(sanitized));
-      setIsSaving(false);
       setIsEditing(false);
       setSaveSuccessMessage(
-        'Profile changes saved successfully. Your updated qualifications are now synced across your Dashboard, CV workspace, and AI matching profile.'
+        'Profile changes saved to the database. Your updated qualifications are now synced across your Dashboard, CV workspace, and AI matching profile.'
       );
       window.scrollTo({ top: 0, behavior: 'smooth' });
-    }, 350);
+    } catch (error) {
+      const message =
+        error instanceof ApiError
+          ? error.message
+          : 'Unable to save profile changes. Please try again.';
+      setSaveError(message);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    } finally {
+      setIsSaving(false);
+    }
   };
 
   // Avatar file preview upload
@@ -717,6 +747,64 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
           </button>
         </div>
       )}
+
+      {/* API Save Error Notification */}
+      {saveError && (
+        <div
+          role="alert"
+          className="flex items-start justify-between gap-3 rounded-2xl border border-red-200 bg-red-50/90 px-4 py-3.5 text-sm text-red-900 shadow-sm"
+        >
+          <div className="flex items-start gap-2.5">
+            <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-red-600" />
+            <span className="text-xs leading-relaxed font-medium sm:text-sm">
+              {saveError}
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setSaveError(null)}
+            className="rounded-lg p-1 text-red-700 hover:bg-red-100"
+            aria-label="Dismiss save error"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+      )}
+
+      <section
+        aria-labelledby="discoverability-heading"
+        className="flex flex-col gap-4 rounded-2xl border border-indigo-100 bg-indigo-50/60 p-5 sm:flex-row sm:items-center sm:justify-between"
+      >
+        <div className="max-w-2xl">
+          <h2 id="discoverability-heading" className="font-display text-base font-bold text-slate-900">
+            Employer discoverability
+          </h2>
+          <p className="mt-1 text-xs leading-relaxed text-slate-600 sm:text-sm">
+            When enabled, employers can see limited professional profile information in candidate recommendations. Your contact details and CV are not shown there. This setting is off until you choose to enable it.
+          </p>
+          {discoverabilityError && (
+            <p role="alert" className="mt-2 text-xs font-medium text-red-700">
+              {discoverabilityError}
+            </p>
+          )}
+        </div>
+        <div className="flex shrink-0 items-center gap-3">
+          <span className="text-xs font-semibold text-slate-700">
+            {profile.isDiscoverable ? 'Enabled' : 'Disabled'}
+          </span>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={profile.isDiscoverable}
+            aria-label="Allow employers to discover my professional profile"
+            disabled={isUpdatingDiscoverability}
+            onClick={() => void handleDiscoverabilityChange()}
+            className={`relative inline-flex h-7 w-12 items-center rounded-full transition-colors disabled:cursor-wait disabled:opacity-60 ${profile.isDiscoverable ? 'bg-indigo-600' : 'bg-slate-300'}`}
+          >
+            <span className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition-transform ${profile.isDiscoverable ? 'translate-x-6' : 'translate-x-1'}`} />
+          </button>
+        </div>
+      </section>
 
       {/* Validation Error Summary */}
       {errorCount > 0 && (
@@ -1222,13 +1310,19 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
                     Boolean(errors['professional.professionalField'])
                   )}
                 >
-                  <option value="">Select field</option>
-                  {PROFESSIONAL_FIELD_OPTIONS.map((option) => (
+                  <option value="">{fieldCatalog.placeholder}</option>
+                  {profile.professional.professionalField && !fieldCatalog.names.includes(profile.professional.professionalField) && (
+                    <option value={profile.professional.professionalField}>
+                      {profile.professional.professionalField} (saved)
+                    </option>
+                  )}
+                  {fieldCatalog.names.map((option) => (
                     <option key={option} value={option}>
                       {option}
                     </option>
                   ))}
                 </select>
+                {fieldCatalog.error && <p role="alert" className="mt-1 text-xs text-red-600">{fieldCatalog.error}</p>}
                 {errors['professional.professionalField'] && (
                   <p className="mt-1 text-xs font-medium text-red-600">
                     {errors['professional.professionalField']}
@@ -2312,8 +2406,13 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
                     Boolean(errors['preferences.preferredField'])
                   )}
                 >
-                  <option value="">Select preferred field</option>
-                  {PROFESSIONAL_FIELD_OPTIONS.map((option) => (
+                  <option value="">{fieldCatalog.placeholder}</option>
+                  {profile.preferences.preferredField && !fieldCatalog.names.includes(profile.preferences.preferredField) && (
+                    <option value={profile.preferences.preferredField}>
+                      {profile.preferences.preferredField} (saved)
+                    </option>
+                  )}
+                  {fieldCatalog.names.map((option) => (
                     <option key={option} value={option}>
                       {option}
                     </option>

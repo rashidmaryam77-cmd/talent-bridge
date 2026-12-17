@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import {
+  AlertTriangle,
   ArrowRight,
   Briefcase,
   Building2,
@@ -27,12 +28,14 @@ import {
   EmployerCandidateItem,
   EmployerDestinationRoute,
   EmployerNavigationContext,
+  EmployerOrganizationProfile,
   EmployerVacancyItem,
   EmployerVacancyStatus,
 } from '../types/employer';
 
 interface EmployerDashboardProps {
   user: AuthenticatedUser;
+  organization?: EmployerOrganizationProfile | null;
   vacancies: EmployerVacancyItem[];
   candidates: EmployerCandidateItem[];
   applications: SharedApplicationRecord[];
@@ -45,26 +48,7 @@ interface EmployerDashboardProps {
   onLogout: () => void;
 }
 
-const HOSPITAL_ORG_NAME = 'St. Jude Hospital';
 const RECRUITER_ROLE_TITLE = 'Talent Acquisition Lead';
-
-const RECENT_ACTIVITY_EVENTS = [
-  {
-    id: 'act-1',
-    text: 'Shortlisted Sarah Ahmed (95% illustrative fit) for Acute Medical Ward',
-    time: '35 mins ago',
-  },
-  {
-    id: 'act-2',
-    text: 'Scheduled ICU panel interview with Amina Tariq for Dec 6',
-    time: '2 hours ago',
-  },
-  {
-    id: 'act-3',
-    text: 'Published Registered Nurse — ICU vacancy with 6 verified criteria',
-    time: '2 days ago',
-  },
-];
 
 const getVacancyStatusBadge = (status: EmployerVacancyStatus): string => {
   switch (status) {
@@ -83,6 +67,10 @@ const getApplicationStatusBadge = (status: SharedRecruitmentStatus): string => {
   switch (status) {
     case 'Offer Extended':
       return 'bg-emerald-100 text-emerald-800 ring-emerald-300';
+    case 'Hired':
+      return 'bg-emerald-600 text-white ring-emerald-700';
+    case 'Rejected':
+      return 'bg-rose-100 text-rose-800 ring-rose-300';
     case 'Interview Scheduled':
       return 'bg-emerald-50 text-emerald-700 ring-emerald-200/80';
     case 'Shortlisted':
@@ -91,6 +79,8 @@ const getApplicationStatusBadge = (status: SharedRecruitmentStatus): string => {
       return 'bg-blue-50 text-blue-700 ring-blue-200/80';
     case 'Submitted':
       return 'bg-slate-100 text-slate-700 ring-slate-200';
+    case 'Withdrawn':
+      return 'bg-rose-50 text-rose-700 ring-rose-200';
   }
 };
 
@@ -103,7 +93,7 @@ const CandidateMatchRing: React.FC<{ score: number }> = ({ score }) => {
   return (
     <div
       className="relative flex h-14 w-14 shrink-0 items-center justify-center"
-      aria-label={`${score}% illustrative match score`}
+      aria-label={`${score}% match score`}
     >
       <svg className="h-14 w-14 -rotate-90" viewBox="0 0 54 54" aria-hidden="true">
         <circle
@@ -140,6 +130,7 @@ const CandidateMatchRing: React.FC<{ score: number }> = ({ score }) => {
 
 export const EmployerDashboard: React.FC<EmployerDashboardProps> = ({
   user,
+  organization,
   vacancies,
   candidates,
   applications,
@@ -148,9 +139,11 @@ export const EmployerDashboard: React.FC<EmployerDashboardProps> = ({
   onNavigateToLanding,
   onLogout,
 }) => {
-  const recruiterName = user.fullName || 'David Chen';
+  const recruiterName = user.fullName || 'Recruiter';
   const organizationName =
-    user.organizationOrField?.split('•')[0]?.trim() || HOSPITAL_ORG_NAME;
+    organization?.name ||
+    user.organizationOrField?.split('•')[0]?.trim() ||
+    'Organization';
   const recruiterRole =
     user.organizationOrField?.split('•')[1]?.trim() || RECRUITER_ROLE_TITLE;
 
@@ -167,7 +160,7 @@ export const EmployerDashboard: React.FC<EmployerDashboardProps> = ({
   const liveStats = useMemo(() => {
     const total = applications.length;
     const underReview = applications.filter(
-      (a) => a.status !== 'Submitted'
+      (a) => a.status !== 'Submitted' && a.status !== 'Withdrawn'
     ).length;
     const shortlisted = applications.filter(
       (a) =>
@@ -226,6 +219,24 @@ export const EmployerDashboard: React.FC<EmployerDashboardProps> = ({
     };
   }, [applications, candidates]);
 
+  const recentActivityEvents = useMemo(() => {
+    const items: Array<{ id: string; text: string; time: string }> = [];
+    applications.slice(0, 2).forEach((app) => {
+      items.push({
+        id: `act-app-${app.id}`,
+        text: `${app.candidateName} (${app.matchScore}% match) — ${app.status} for ${app.vacancyTitle}`,
+        time: `Applied ${app.appliedDate}`,
+      });
+    });
+    vacancies.slice(0, 2).forEach((vac) => {
+      items.push({
+        id: `act-vac-${vac.id}`,
+        text: `${vac.status} vacancy: ${vac.title} (${vac.applicantsCount} applicants)`,
+        time: vac.postedAgo,
+      });
+    });
+    return items.slice(0, 4);
+  }, [applications, vacancies]);
   const filteredVacancies = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     if (!q) return activeVacanciesList;
@@ -246,7 +257,6 @@ export const EmployerDashboard: React.FC<EmployerDashboardProps> = ({
       (cand) =>
         cand.name.toLowerCase().includes(q) ||
         cand.professionalTitle.toLowerCase().includes(q) ||
-        cand.location.toLowerCase().includes(q) ||
         cand.skills.some((skill) => skill.toLowerCase().includes(q))
     );
   }, [searchQuery, candidates]);
@@ -297,7 +307,7 @@ export const EmployerDashboard: React.FC<EmployerDashboardProps> = ({
           </div>
           <div>
             <p className="font-display text-sm font-bold text-slate-900">
-              {organizationName} — Nursing Recruitment Overview
+              {organizationName} — Recruitment Overview
             </p>
             <p className="text-xs text-slate-500">
               AI assists with candidate ranking — your hiring team controls
@@ -336,7 +346,7 @@ export const EmployerDashboard: React.FC<EmployerDashboardProps> = ({
             Recruitment Statistics
           </h2>
           <span className="text-xs text-slate-500">
-            Illustrative hospital recruitment metrics
+            Live recruitment metrics
           </span>
         </div>
 
@@ -358,7 +368,8 @@ export const EmployerDashboard: React.FC<EmployerDashboardProps> = ({
               {activeVacanciesList.length}
             </p>
             <p className="mt-1 text-[11px] font-medium text-indigo-600">
-              {activeVacanciesList.length} nursing roles open
+              {activeVacanciesList.length}{' '}
+              {activeVacanciesList.length === 1 ? 'role' : 'roles'} open
             </p>
           </button>
 
@@ -398,7 +409,7 @@ export const EmployerDashboard: React.FC<EmployerDashboardProps> = ({
               {liveStats.recommendedCandidates}
             </p>
             <p className="mt-1 text-[11px] text-slate-500">
-              80%+ illustrative fit
+              Candidates with matching evidence
             </p>
           </button>
 
@@ -440,7 +451,7 @@ export const EmployerDashboard: React.FC<EmployerDashboardProps> = ({
               {liveStats.interviewsScheduled}
             </p>
             <p className="mt-1 text-[11px] font-medium text-emerald-700">
-              3 upcoming this week
+              {liveStats.interviewsScheduled} scheduled
             </p>
           </button>
         </div>
@@ -460,7 +471,7 @@ export const EmployerDashboard: React.FC<EmployerDashboardProps> = ({
               Active Vacancies
             </h2>
             <p className="mt-0.5 text-xs text-slate-500">
-              Open Registered Nurse positions at {organizationName}
+              Open positions at {organizationName}
             </p>
           </div>
 
@@ -629,8 +640,7 @@ export const EmployerDashboard: React.FC<EmployerDashboardProps> = ({
               Recommended Candidates
             </h2>
             <p className="mt-0.5 text-xs text-slate-500">
-              Top Registered Nurse profiles ranked by illustrative prototype
-              qualification fit
+              Candidates returned by vacancy matching criteria
             </p>
           </div>
 
@@ -669,17 +679,13 @@ export const EmployerDashboard: React.FC<EmployerDashboardProps> = ({
                           {candidate.professionalTitle}
                         </p>
                         <p className="mt-0.5 text-[11px] text-slate-500">
-                          {candidate.experience} • {candidate.location}
+                          {candidate.experience}
                         </p>
                       </div>
                     </div>
 
                     <CandidateMatchRing score={candidate.matchScore} />
                   </div>
-
-                  <p className="mt-3 rounded-lg bg-slate-50 px-2.5 py-1.5 text-[11px] font-medium text-slate-600 ring-1 ring-slate-200/70">
-                    {candidate.verifiedCredentials}
-                  </p>
 
                   <div className="mt-3.5 flex flex-wrap gap-1.5">
                     {candidate.skills.map((skill) => (
@@ -694,10 +700,7 @@ export const EmployerDashboard: React.FC<EmployerDashboardProps> = ({
                 </div>
 
                 <div className="mt-5 flex items-center justify-between gap-2 border-t border-slate-100 pt-4">
-                  <span className="inline-flex items-center gap-1 text-[11px] text-slate-500">
-                    <Clock className="h-3.5 w-3.5 text-slate-400" />
-                    {candidate.availability}
-                  </span>
+                  <span className="text-[11px] text-slate-500">Discoverable profile</span>
 
                   <button
                     type="button"
@@ -753,52 +756,97 @@ export const EmployerDashboard: React.FC<EmployerDashboardProps> = ({
             </div>
           ) : (
             <div className="mt-4 divide-y divide-slate-100">
-              {filteredApplications.map((application) => (
-                <div
-                  key={application.id}
-                  className="flex flex-col justify-between gap-3 py-3.5 first:pt-0 last:pb-0 sm:flex-row sm:items-center"
-                >
-                  <div className="min-w-0">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <h3 className="font-display text-sm font-bold text-slate-900">
-                        {application.candidateName}
-                      </h3>
-                      <span className="rounded-md bg-indigo-50 px-2 py-0.5 font-mono text-[11px] font-bold text-indigo-700 ring-1 ring-indigo-200/70">
-                        {application.matchScore}% Match
-                      </span>
-                      <span
-                        className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-semibold ring-1 ${getApplicationStatusBadge(
-                          application.status
-                        )}`}
-                      >
-                        {application.status}
-                      </span>
-                    </div>
+              {filteredApplications.map((application) => {
+                const hasEligibility =
+                  application.isEligible !== undefined ||
+                  application.eligibilityStatus !== undefined;
+                const isEligible =
+                  application.isEligible ??
+                  application.eligibilityStatus !== 'Not Eligible';
+                const failedMandatory =
+                  application.failedMandatoryRequirements ?? [];
+                const explanationText =
+                  application.matchExplanation?.aiSummary ||
+                  application.matchExplanation?.summary;
 
-                    <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500">
-                      <span className="font-medium text-slate-700">
-                        {application.vacancyTitle}
-                      </span>
-                      <span className="inline-flex items-center gap-1">
-                        <Calendar className="h-3.5 w-3.5 text-slate-400" />
-                        Applied {application.appliedDate}
-                      </span>
-                    </div>
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={() =>
-                      onNavigate('applicants', {
-                        selectedApplication: application,
-                      })
-                    }
-                    className="shrink-0 self-start rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 transition-colors hover:border-indigo-300 hover:bg-indigo-50/50 hover:text-indigo-700 sm:self-center"
+                return (
+                  <div
+                    key={application.id}
+                    className="flex flex-col justify-between gap-3 py-3.5 first:pt-0 last:pb-0 sm:flex-row sm:items-start"
                   >
-                    View Application
-                  </button>
-                </div>
-              ))}
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <h3 className="font-display text-sm font-bold text-slate-900">
+                          {application.candidateName}
+                        </h3>
+                        <span className="rounded-md bg-indigo-50 px-2 py-0.5 font-mono text-[11px] font-bold text-indigo-700 ring-1 ring-indigo-200/70">
+                          {application.matchScore}% Match
+                        </span>
+                        {hasEligibility && (
+                          <span
+                            className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-semibold ring-1 ${
+                              isEligible
+                                ? 'bg-emerald-50 text-emerald-700 ring-emerald-200'
+                                : 'bg-rose-50 text-rose-700 ring-rose-200'
+                            }`}
+                          >
+                            {isEligible ? (
+                              <CheckCircle2 className="h-3 w-3" />
+                            ) : (
+                              <AlertTriangle className="h-3 w-3" />
+                            )}
+                            {isEligible ? 'Eligible' : 'Not Eligible'}
+                          </span>
+                        )}
+                        <span
+                          className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-semibold ring-1 ${getApplicationStatusBadge(
+                            application.status
+                          )}`}
+                        >
+                          {application.status}
+                        </span>
+                      </div>
+
+                      <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500">
+                        <span className="font-medium text-slate-700">
+                          {application.vacancyTitle}
+                        </span>
+                        <span className="inline-flex items-center gap-1">
+                          <Calendar className="h-3.5 w-3.5 text-slate-400" />
+                          Applied {application.appliedDate}
+                        </span>
+                      </div>
+
+                      {hasEligibility && !isEligible && failedMandatory.length > 0 && (
+                        <p className="mt-1.5 text-[11px] font-medium text-rose-800">
+                          Missing mandatory requirements:{' '}
+                          <span className="font-semibold">
+                            {failedMandatory.join(', ')}
+                          </span>
+                        </p>
+                      )}
+
+                      {explanationText && (
+                        <p className="mt-1 line-clamp-2 text-[11px] leading-relaxed text-slate-600">
+                          {explanationText}
+                        </p>
+                      )}
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onNavigate('applicants', {
+                          selectedApplication: application,
+                        })
+                      }
+                      className="shrink-0 self-start rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 transition-colors hover:border-indigo-300 hover:bg-indigo-50/50 hover:text-indigo-700 sm:self-center"
+                    >
+                      View Application
+                    </button>
+                  </div>
+                );
+              })}
             </div>
           )}
         </section>
@@ -858,20 +906,29 @@ export const EmployerDashboard: React.FC<EmployerDashboardProps> = ({
                 Latest Recruiter Actions
               </p>
               <ul className="mt-2.5 space-y-2.5">
-                {RECENT_ACTIVITY_EVENTS.map((event) => (
-                  <li
-                    key={event.id}
-                    className="flex items-start gap-2.5 text-xs text-slate-600"
-                  >
-                    <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-indigo-600" />
-                    <div>
-                      <p className="leading-snug text-slate-700">{event.text}</p>
-                      <p className="mt-0.5 text-[10px] text-slate-400">
-                        {event.time}
-                      </p>
-                    </div>
+                {recentActivityEvents.length === 0 ? (
+                  <li className="text-xs text-slate-500">
+                    No recruitment actions yet. Create a vacancy to start
+                    receiving applications.
                   </li>
-                ))}
+                ) : (
+                  recentActivityEvents.map((event) => (
+                    <li
+                      key={event.id}
+                      className="flex items-start gap-2.5 text-xs text-slate-600"
+                    >
+                      <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-indigo-600" />
+                      <div>
+                        <p className="leading-snug text-slate-700">
+                          {event.text}
+                        </p>
+                        <p className="mt-0.5 text-[10px] text-slate-400">
+                          {event.time}
+                        </p>
+                      </div>
+                    </li>
+                  ))
+                )}
               </ul>
             </div>
           </div>

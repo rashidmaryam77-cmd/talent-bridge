@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Optional
 
-from sqlalchemy import Integer, Text
+from sqlalchemy import CheckConstraint, Integer, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from backend.database.connection import Base
@@ -18,6 +18,9 @@ class ProfessionalField(Base):
     """Represents a professional domain/field for vacancies and preferences (`professional_fields` table)."""
 
     __tablename__ = "professional_fields"
+    __table_args__ = (
+        CheckConstraint("status IN ('ACTIVE', 'INACTIVE')", name="ck_professional_fields_status"),
+    )
 
     # Primary key: auto-incrementing integer identifier for the professional field.
     field_id: Mapped[int] = mapped_column(
@@ -33,6 +36,7 @@ class ProfessionalField(Base):
     # Optional field description and serialized field-specific matching/eligibility rules.
     description: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     configured_rules: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    status: Mapped[str] = mapped_column(Text, server_default="ACTIVE", nullable=False)
 
     # Bidirectional relationships with profile preferences and vacancies.
     profile_preferences: Mapped[list["ProfilePreferredField"]] = relationship(

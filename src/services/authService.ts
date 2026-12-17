@@ -1,0 +1,104 @@
+import { AuthenticatedUser } from '../types/auth.js';
+import { ApiError, apiRequest } from './api.js';
+
+export interface AuthResponse {
+  status: string;
+  message?: string;
+  user: AuthenticatedUser;
+}
+
+export interface RegisterRequestPayload {
+  role: 'JOB_SEEKER' | 'EMPLOYER';
+  fullName: string;
+  email: string;
+  password: string;
+  confirmPassword: string;
+  jobSeeker?: {
+    professionalField?: string;
+    currentTitle?: string;
+    yearsOfExperience?: string;
+    location?: string;
+  };
+  employer?: {
+    organizationName: string;
+    organizationType?: string;
+    organizationLocation?: string;
+    recruiterTitle?: string;
+  };
+}
+
+export async function ensureCsrfToken(): Promise<void> {
+  await apiRequest('/auth/csrf-token', {
+    method: 'GET',
+    suppressSessionExpiredEvent: true,
+  });
+}
+
+export async function registerUser(
+  payload: RegisterRequestPayload
+): Promise<AuthResponse> {
+  return apiRequest<AuthResponse>('/auth/register', {
+    method: 'POST',
+    body: payload,
+    suppressSessionExpiredEvent: true,
+  });
+}
+
+export async function loginUser(
+  email: string,
+  password: string,
+  rememberMe: boolean
+): Promise<AuthResponse> {
+  return apiRequest<AuthResponse>('/auth/login', {
+    method: 'POST',
+    body: {
+      email,
+      password,
+      rememberMe,
+    },
+    suppressSessionExpiredEvent: true,
+  });
+}
+
+export async function fetchCurrentUser(): Promise<AuthenticatedUser | null> {
+  try {
+    const response = await apiRequest<AuthResponse>('/auth/me', {
+      method: 'GET',
+      suppressSessionExpiredEvent: true,
+    });
+    return response.user;
+  } catch (err) {
+    if (err instanceof ApiError && (err.status === 401 || err.status === 403)) {
+      return null;
+    }
+    return null;
+  }
+}
+
+export async function logoutUser(): Promise<void> {
+  try {
+    await ensureCsrfToken();
+    await apiRequest('/auth/logout', {
+      method: 'POST',
+      suppressSessionExpiredEvent: true,
+    });
+  } catch {
+    // Even if session already expired, allow local state to clear
+  }
+}
+
+export async function changePasswordApi(
+  currentPassword: string,
+  newPassword: string,
+  confirmNewPassword: string
+): Promise<void> {
+  await ensureCsrfToken();
+  await apiRequest('/auth/password', {
+    method: 'PATCH',
+    body: {
+      currentPassword,
+      newPassword,
+      confirmNewPassword,
+    },
+  });
+}

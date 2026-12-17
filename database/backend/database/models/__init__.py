@@ -18,3 +18,4 @@ from backend.database.models.application_status_history import ApplicationStatus
 from backend.database.models.interview import Interview
 from backend.database.models.notification import Notification
 from backend.database.models.audit_event import AuditEvent
+from backend.database.models.saved_job import SavedJob
