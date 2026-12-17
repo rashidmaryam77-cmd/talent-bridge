@@ -36,6 +36,7 @@ import { EmployerDashboard } from './pages/EmployerDashboard';
 import { CreateVacancyPage } from './pages/CreateVacancyPage';
 import { AdminDashboard } from './pages/AdminDashboard';
 import {
+  loadStoredEmployerVacancies,
   saveStoredEmployerVacancies,
   saveStoredJobListings,
 } from './data/employerVacanciesData';
