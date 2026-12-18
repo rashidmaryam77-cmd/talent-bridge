@@ -2,7 +2,9 @@ import type { NextFunction, Request, Response } from 'express';
 import { env } from '../config/env.js';
 import {
   authenticateUser,
+  authenticateWithGoogle,
   changeAccountPassword,
+  completeGoogleOnboarding,
   recordAuthAuditEvent,
   registerAccount,
 } from '../services/auth.service.js';
@@ -14,6 +16,8 @@ import {
 } from '../utils/jwt.js';
 import type {
   ChangePasswordInput,
+  GoogleAuthInput,
+  GoogleOnboardingInput,
   LoginInput,
   RegisterInput,
 } from '../validators/auth.validator.js';
@@ -73,6 +77,91 @@ export const login = async (
     res.status(200).json({
       status: 'ok',
       message: 'Signed in successfully.',
+      user,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const googleAuth = async (
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> => {
+  try {
+    const body = req.body as GoogleAuthInput;
+    const result = await authenticateWithGoogle(body);
+
+    if (result.outcome === 'ACCOUNT_NOT_FOUND') {
+      res.status(404).json({
+        status: 'error',
+        error:
+          'No account found for this Google email. Please create an account first.',
+        message:
+          'No account found for this Google email. Please create an account first.',
+        code: 'ACCOUNT_NOT_FOUND',
+        email: result.email,
+        name: result.name,
+      });
+      return;
+    }
+
+    if (result.outcome === 'ACCOUNT_EXISTS') {
+      res.status(409).json({
+        status: 'error',
+        error:
+          'An account with this Google email already exists. Please sign in instead.',
+        message:
+          'An account with this Google email already exists. Please sign in instead.',
+        code: 'ACCOUNT_EXISTS',
+      });
+      return;
+    }
+
+    const token = signAuthTokenWrapper(
+      result.user.userId,
+      result.user.email,
+      result.user.role,
+      body.rememberMe
+    );
+    setAuthCookie(res, token, body.rememberMe);
+
+    const csrfToken = generateCsrfToken();
+    setCsrfCookie(res, csrfToken);
+
+    res.status(200).json({
+      status: 'ok',
+      message: 'Signed in successfully.',
+      token,
+      user: result.user,
+      isNewUser: result.isNewUser,
+      needsRoleDetails: result.needsRoleDetails,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const googleOnboarding = async (
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> => {
+  try {
+    const body = req.body as GoogleOnboardingInput;
+    const user = await completeGoogleOnboarding(req.user!.userId, body);
+
+    const token = signAuthTokenWrapper(user.userId, user.email, user.role, true);
+    setAuthCookie(res, token, true);
+
+    const csrfToken = generateCsrfToken();
+    setCsrfCookie(res, csrfToken);
+
+    res.status(200).json({
+      status: 'ok',
+      message: 'Onboarding completed successfully.',
+      token,
       user,
     });
   } catch (error) {

@@ -18,18 +18,21 @@ export class ApiError extends Error {
   public readonly status: number;
   public readonly isNetworkError: boolean;
   public readonly fieldErrors?: Array<{ path: string; message: string }>;
+  public readonly data?: Record<string, unknown>;
 
   constructor(
     message: string,
     status: number,
     isNetworkError = false,
-    fieldErrors?: Array<{ path: string; message: string }>
+    fieldErrors?: Array<{ path: string; message: string }>,
+    data?: Record<string, unknown>
   ) {
     super(message);
     this.name = 'ApiError';
     this.status = status;
     this.isNetworkError = isNetworkError;
     this.fieldErrors = fieldErrors;
+    this.data = data;
   }
 }
 
@@ -129,12 +132,18 @@ export async function apiRequest<T>(
     const message =
       data && typeof data === 'object' && typeof data.message === 'string'
         ? data.message
-        : `Request failed with status ${response.status}.`;
+        : data && typeof data === 'object' && typeof data.error === 'string'
+          ? data.error
+          : `Request failed with status ${response.status}.`;
     const fieldErrors =
       data && typeof data === 'object' && Array.isArray(data.errors)
         ? (data.errors as Array<{ path: string; message: string }>)
         : undefined;
-    throw new ApiError(message, response.status, false, fieldErrors);
+    const responseData =
+      data && typeof data === 'object'
+        ? (data as Record<string, unknown>)
+        : undefined;
+    throw new ApiError(message, response.status, false, fieldErrors, responseData);
   }
 
   return data as T;

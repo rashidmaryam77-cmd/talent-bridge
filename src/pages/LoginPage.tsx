@@ -6,15 +6,14 @@ import {
   CheckCircle2,
   Eye,
   EyeOff,
-  FileCheck2,
   Loader2,
   Lock,
   Mail,
   ShieldCheck,
   Sparkles,
-  UserCheck,
 } from 'lucide-react';
 import { BrandLogo } from '../components/BrandLogo';
+import { GoogleAuthSection } from '../components/GoogleAuthSection';
 import { ApiError } from '../services/api';
 import { loginUser } from '../services/authService';
 import { AuthenticatedUser } from '../types/auth';
@@ -22,8 +21,13 @@ import { PlaceholderAction } from '../types/landing';
 
 interface LoginPageProps {
   onBackToHome: () => void;
-  onNavigateToRegister: () => void;
+  onNavigateToRegister: (prefill?: {
+    fullName?: string;
+    email?: string;
+    notice?: string;
+  }) => void;
   onLoginSuccess: (user: AuthenticatedUser, rememberMe: boolean) => void;
+  onGoogleOnboarding?: (user: AuthenticatedUser) => void;
   onOpenPlaceholder: (action: PlaceholderAction) => void;
   redirectNotice?: string | null;
 }
@@ -42,6 +46,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
   onBackToHome,
   onNavigateToRegister,
   onLoginSuccess,
+  onGoogleOnboarding,
   onOpenPlaceholder,
   redirectNotice,
 }) => {
@@ -220,8 +225,8 @@ export const LoginPage: React.FC<LoginPageProps> = ({
             </button>
           </div>
 
-          {/* Center Welcome Copy + Decorative AI Recruitment Graphic */}
-          <div className="my-7 lg:my-10">
+          {/* Center Welcome Copy */}
+          <div className="my-10 lg:my-auto lg:py-12">
             <div className="inline-flex items-center gap-2 rounded-full border border-indigo-400/30 bg-indigo-500/15 px-3 py-1 text-xs font-semibold text-indigo-200">
               <Sparkles className="h-3.5 w-3.5 text-indigo-300" />
               <span>AI Talent &amp; Opportunity Matching</span>
@@ -236,117 +241,6 @@ export const LoginPage: React.FC<LoginPageProps> = ({
               pipelines, or oversee platform governance—all from your
               role-specific workspace.
             </p>
-
-            {/* Decorative AI Recruitment & Matching Illustration Card */}
-            <div
-              className="mt-8 hidden rounded-2xl border border-white/10 bg-white/[0.06] p-5 shadow-2xl backdrop-blur-md md:block"
-              aria-hidden="true"
-            >
-              <div className="flex items-center justify-between border-b border-white/10 pb-3.5">
-                <div className="flex items-center gap-2">
-                  <span className="h-2.5 w-2.5 rounded-full bg-emerald-400" />
-                  <span className="text-[11px] font-semibold tracking-wider text-indigo-200 uppercase">
-                    Explainable Matching Engine
-                  </span>
-                </div>
-                <span className="rounded-md bg-indigo-500/25 px-2 py-0.5 font-mono text-[11px] font-semibold text-indigo-200 ring-1 ring-indigo-400/30">
-                  94% Verified Fit
-                </span>
-              </div>
-
-              {/* Visual Node Graph: CV -> AI Score -> Opportunity */}
-              <div className="mt-4 grid grid-cols-11 items-center gap-2">
-                {/* Node 1: Candidate CV */}
-                <div className="col-span-4 rounded-xl border border-white/10 bg-slate-900/70 p-3">
-                  <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-500/20 text-indigo-300">
-                    <FileCheck2 className="h-4 w-4" />
-                  </div>
-                  <p className="mt-2 text-xs font-semibold text-white">
-                    Structured CV
-                  </p>
-                  <p className="mt-0.5 text-[11px] text-slate-400">
-                    Skills &amp; licenses
-                  </p>
-                </div>
-
-                {/* Connector */}
-                <div className="col-span-3 flex flex-col items-center justify-center">
-                  <svg
-                    className="h-10 w-full text-indigo-400"
-                    viewBox="0 0 96 40"
-                    fill="none"
-                  >
-                    <path
-                      d="M4 20H92"
-                      stroke="currentColor"
-                      strokeWidth="1.5"
-                      strokeDasharray="4 4"
-                      strokeOpacity="0.6"
-                    />
-                    <circle
-                      cx="48"
-                      cy="20"
-                      r="14"
-                      fill="url(#loginCoreGrad)"
-                      fillOpacity="0.95"
-                    />
-                    <path
-                      d="M43 20l3 3 7-7"
-                      stroke="#FFFFFF"
-                      strokeWidth="2"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                    />
-                    <defs>
-                      <linearGradient
-                        id="loginCoreGrad"
-                        x1="34"
-                        y1="6"
-                        x2="62"
-                        y2="34"
-                        gradientUnits="userSpaceOnUse"
-                      >
-                        <stop stopColor="#6366F1" />
-                        <stop offset="1" stopColor="#2563EB" />
-                      </linearGradient>
-                    </defs>
-                  </svg>
-                  <span className="mt-0.5 font-mono text-[10px] font-medium text-indigo-300">
-                    AI Scoring
-                  </span>
-                </div>
-
-                {/* Node 2: Opportunity */}
-                <div className="col-span-4 rounded-xl border border-white/10 bg-slate-900/70 p-3">
-                  <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-blue-500/20 text-blue-300">
-                    <UserCheck className="h-4 w-4" />
-                  </div>
-                  <p className="mt-2 text-xs font-semibold text-white">
-                    Role Shortlist
-                  </p>
-                  <p className="mt-0.5 text-[11px] text-slate-400">
-                    Human-reviewed
-                  </p>
-                </div>
-              </div>
-
-              {/* Evidence Chips */}
-              <div className="mt-4 flex flex-wrap gap-2">
-                {[
-                  'Evidence-Backed Criteria',
-                  'Role-Based Portals',
-                  'Zero Auto-Rejections',
-                ].map((chip) => (
-                  <span
-                    key={chip}
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/5 px-2.5 py-1 text-[11px] font-medium text-slate-200"
-                  >
-                    <CheckCircle2 className="h-3 w-3 text-emerald-400" />
-                    {chip}
-                  </span>
-                ))}
-              </div>
-            </div>
           </div>
 
           {/* Bottom Platform Trust Statement */}
@@ -380,7 +274,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
 
           <button
             type="button"
-            onClick={onNavigateToRegister}
+            onClick={() => onNavigateToRegister()}
             className="text-sm font-semibold text-indigo-600 transition-colors hover:text-indigo-800"
           >
             Create an account
@@ -608,25 +502,37 @@ export const LoginPage: React.FC<LoginPageProps> = ({
               </button>
             </form>
 
-            {/* OR Divider */}
-            <div className="relative my-6" role="separator">
-              <div className="absolute inset-0 flex items-center">
-                <div className="w-full border-t border-slate-200" />
-              </div>
-              <div className="relative flex justify-center">
-                <span className="bg-white px-3 text-xs font-semibold tracking-wider text-slate-400 uppercase">
-                  OR
-                </span>
-              </div>
-            </div>
+            <GoogleAuthSection
+              mode="login"
+              rememberMe={rememberMe}
+              disabled={isLoading || Boolean(authenticatedUser)}
+              onSuccess={(response) => {
+                setErrors({});
+                if ((response.isNewUser || response.needsRoleDetails) && onGoogleOnboarding) {
+                  onGoogleOnboarding(response.user);
+                  return;
+                }
+                setAuthenticatedUser(response.user);
+                redirectTimerRef.current = window.setTimeout(() => {
+                  onLoginSuccess(response.user, rememberMe);
+                }, 400);
+              }}
+              onAccountNotFound={({ message, email: googleEmail, name }) => {
+                onNavigateToRegister({
+                  fullName: name,
+                  email: googleEmail,
+                  notice: message,
+                });
+              }}
+            />
 
             {/* Create an Account Link */}
-            <div className="text-center">
+            <div className="mt-6 text-center">
               <p className="text-sm text-slate-600">
                 New to TalentBridge AI?{' '}
                 <button
                   type="button"
-                  onClick={onNavigateToRegister}
+                  onClick={() => onNavigateToRegister()}
                   className="font-semibold text-indigo-600 transition-colors hover:text-indigo-800 hover:underline focus:outline-none focus:underline"
                 >
                   Create an account

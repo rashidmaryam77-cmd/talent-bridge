@@ -7,6 +7,31 @@ export interface AuthResponse {
   user: AuthenticatedUser;
 }
 
+export interface GoogleAuthResponse {
+  status: string;
+  message?: string;
+  token: string;
+  user: AuthenticatedUser;
+  isNewUser: boolean;
+  needsRoleDetails: boolean;
+}
+
+export interface GoogleOnboardingPayload {
+  role: 'JOB_SEEKER' | 'EMPLOYER';
+  jobSeeker?: {
+    professionalField?: string;
+    currentTitle?: string;
+    yearsOfExperience?: string;
+    location?: string;
+  };
+  employer?: {
+    organizationName: string;
+    organizationType?: string;
+    organizationLocation?: string;
+    recruiterTitle?: string;
+  };
+}
+
 export interface RegisterRequestPayload {
   role: 'JOB_SEEKER' | 'EMPLOYER';
   fullName: string;
@@ -57,6 +82,34 @@ export async function loginUser(
       rememberMe,
     },
     suppressSessionExpiredEvent: true,
+  });
+}
+
+export async function loginWithGoogle(
+  credential: string,
+  intent: 'login' | 'signup',
+  role?: 'JOB_SEEKER' | 'EMPLOYER',
+  rememberMe = true
+): Promise<GoogleAuthResponse> {
+  return apiRequest<GoogleAuthResponse>('/auth/google', {
+    method: 'POST',
+    body: {
+      credential,
+      intent,
+      ...(role ? { role } : {}),
+      rememberMe,
+    },
+    suppressSessionExpiredEvent: true,
+  });
+}
+
+export async function completeGoogleOnboardingApi(
+  payload: GoogleOnboardingPayload
+): Promise<AuthResponse> {
+  await ensureCsrfToken();
+  return apiRequest<AuthResponse>('/auth/google/onboarding', {
+    method: 'POST',
+    body: payload,
   });
 }
 

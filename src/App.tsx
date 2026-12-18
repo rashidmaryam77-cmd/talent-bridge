@@ -8,7 +8,6 @@ import {
   Calendar,
   CheckCircle2,
   Edit3,
-  Layers,
   Loader2,
   LogOut,
   MapPin,
@@ -29,6 +28,7 @@ import { PlaceholderModal } from './components/PlaceholderModal';
 import { BrandLogo } from './components/BrandLogo';
 
 import { RegistrationPage } from './pages/RegistrationPage';
+import { GoogleOnboardingPage } from './pages/GoogleOnboardingPage';
 import { LoginPage } from './pages/LoginPage';
 import { JobSeekerDashboard } from './pages/JobSeekerDashboard';
 import { ProfilePage } from './pages/ProfilePage';
@@ -186,6 +186,7 @@ type ScreenRoute =
   | 'landing'
   | 'register'
   | 'login'
+  | 'onboarding'
   | DashboardScreenRoute
   | SeekerPlaceholderScreenRoute
   | EmployerPlaceholderScreenRoute;
@@ -212,56 +213,48 @@ const SEEKER_PLACEHOLDER_META: Record<
   SeekerPlaceholderScreenRoute,
   {
     title: string;
-    targetFile: string;
     routeHash: string;
     description: string;
   }
 > = {
   'seeker-profile': {
     title: 'My Profile',
-    targetFile: 'ProfilePage.tsx',
     routeHash: '#/seeker/profile',
     description:
       'Candidate profile editing, nursing license verification, and shift/location preferences.',
   },
   'seeker-cv': {
     title: 'My CV & AI Parsing',
-    targetFile: 'CVUploadPage.tsx',
     routeHash: '#/seeker/cv',
     description:
       'PDF/DOCX CV upload, local heuristic extraction, and qualification review.',
   },
   'seeker-find-jobs': {
     title: 'Find Jobs',
-    targetFile: 'RecommendedJobsPage.tsx',
     routeHash: '#/seeker/jobs',
     description:
       'Interactive job search, multi-criteria filters, and vacancy discovery.',
   },
   'seeker-recommended-jobs': {
     title: 'Recommended Jobs',
-    targetFile: 'RecommendedJobsPage.tsx',
     routeHash: '#/seeker/recommended-jobs',
     description:
       'Job recommendations with explainable deterministic qualification matching.',
   },
   'seeker-applications': {
     title: 'My Applications',
-    targetFile: 'MyApplicationsPage.tsx',
     routeHash: '#/seeker/applications',
     description:
       'Track submitted applications and employer status updates here.',
   },
   'seeker-job-details': {
     title: 'Job Details & Match Explanation',
-    targetFile: 'JobDetailsPage.tsx',
     routeHash: '#/seeker/jobs/details',
     description:
-      'Review the selected vacancy criteria and submit an application. A detailed standalone vacancy view is in progress.',
+      'Review the selected vacancy criteria and submit an application.',
   },
   'seeker-settings': {
     title: 'Account Settings',
-    targetFile: 'SettingsPage.tsx',
     routeHash: '#/seeker/settings',
     description:
       'Manage your account security and update your password in the database.',
@@ -272,56 +265,48 @@ const EMPLOYER_PLACEHOLDER_META: Record<
   EmployerPlaceholderScreenRoute,
   {
     title: string;
-    targetFile: string;
     routeHash: string;
     description: string;
   }
 > = {
   'employer-organization': {
     title: 'Organization Profile',
-    targetFile: 'OrganizationProfilePage.tsx',
     routeHash: '#/employer/organization',
     description:
-      'Shared hospital organization profile used across published vacancies and candidate matching. Full editing will be expanded in OrganizationProfilePage.tsx.',
+      'Organization profile used across published vacancies and candidate matching.',
   },
   'employer-create-vacancy': {
     title: 'Create Vacancy',
-    targetFile: 'CreateVacancyPage.tsx',
     routeHash: '#/employer/vacancies/new',
     description:
       'Vacancy authoring, AI-assisted requirement extraction, and publication review.',
   },
   'employer-manage-vacancies': {
     title: 'Manage Vacancies',
-    targetFile: 'ManageVacanciesPage.tsx',
     routeHash: '#/employer/vacancies',
     description:
-      'All active and draft hospital vacancies are listed below from the shared vacancy store. Full editing/closing controls will be expanded in ManageVacanciesPage.tsx.',
+      'All active and draft vacancies are listed below.',
   },
   'employer-candidates': {
     title: 'Recommended Candidates',
-    targetFile: 'CandidatesPage.tsx',
     routeHash: '#/employer/candidates',
     description:
-      'Browse AI-recommended candidates synced with live Job Seeker profile updates. Full candidate comparison will be expanded in CandidatesPage.tsx.',
+      'Browse AI-recommended candidates synced with live Job Seeker profile updates.',
   },
   'employer-applicants': {
     title: 'Applicants',
-    targetFile: 'ApplicantsPage.tsx',
     routeHash: '#/employer/applicants',
     description:
       'Review incoming applications from the shared store and manually update recruitment statuses. Status changes sync immediately to the Job Seeker portal.',
   },
   'employer-pipeline': {
     title: 'Recruitment Pipeline',
-    targetFile: 'RecruitmentPipelinePage.tsx',
     routeHash: '#/employer/pipeline',
     description:
       'Manually advance candidates across recruitment stages below. AI never auto-rejects or auto-hires — all status updates remain human-controlled and sync to Job Seekers.',
   },
   'employer-settings': {
     title: 'Employer Settings',
-    targetFile: 'EmployerSettingsPage.tsx',
     routeHash: '#/employer/settings',
     description:
       'Manage your recruiter account security and update your password in the database.',
@@ -358,6 +343,7 @@ const isEmployerPlaceholderRoute = (
 const parseScreenFromHash = (hash: string): ScreenRoute => {
   if (hash === '#/register') return 'register';
   if (hash === '#/login') return 'login';
+  if (hash === '#/onboarding') return 'onboarding';
   if (hash === '#/dashboard/job-seeker') return 'dashboard-job-seeker';
   if (hash === '#/dashboard/employer') return 'dashboard-employer';
   if (hash === '#/dashboard/admin') return 'dashboard-admin';
@@ -606,10 +592,6 @@ const TemporaryDashboardRouteView: React.FC<
               <CheckCircle2 className="h-3.5 w-3.5" />
               Role-Based Redirection Active
             </span>
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-50 px-3 py-1 text-xs font-semibold text-amber-800 ring-1 ring-amber-200">
-              <Layers className="h-3.5 w-3.5" />
-              Temporary Route Placeholder
-            </span>
           </div>
 
           <h1 className="mt-5 font-display text-2xl font-extrabold tracking-tight text-slate-900 sm:text-3xl">
@@ -622,12 +604,7 @@ const TemporaryDashboardRouteView: React.FC<
               {user.fullName}
             </span>{' '}
             (<span className="font-mono text-xs text-slate-700">{user.email}</span>
-            ). This temporary placeholder confirms authenticated role-based
-            routing while{' '}
-            <code className="rounded bg-indigo-50 px-1.5 py-0.5 font-mono text-xs font-semibold text-indigo-700">
-              {user.targetDashboardFile}
-            </code>{' '}
-            awaits implementation in a future screen.
+            ).
           </p>
 
           <dl className="mt-6 grid gap-3 rounded-2xl border border-slate-200/80 bg-slate-50/80 p-4 text-xs sm:grid-cols-2">
@@ -635,18 +612,6 @@ const TemporaryDashboardRouteView: React.FC<
               <dt className="font-medium text-slate-500">Authenticated Role</dt>
               <dd className="mt-0.5 font-semibold text-slate-900">
                 {user.roleLabel}
-              </dd>
-            </div>
-            <div>
-              <dt className="font-medium text-slate-500">Target Screen File</dt>
-              <dd className="mt-0.5 font-mono font-semibold text-indigo-700">
-                {user.targetDashboardFile}
-              </dd>
-            </div>
-            <div>
-              <dt className="font-medium text-slate-500">Active Route</dt>
-              <dd className="mt-0.5 font-mono font-semibold text-slate-800">
-                {user.targetRoute}
               </dd>
             </div>
             <div>
@@ -836,10 +801,6 @@ const TemporarySeekerRouteView: React.FC<TemporarySeekerRouteViewProps> = ({
             <span className="inline-flex items-center gap-1.5 rounded-full bg-indigo-50 px-3 py-1 text-xs font-semibold text-indigo-700 ring-1 ring-indigo-200/80">
               <Briefcase className="h-3.5 w-3.5" />
               Job Seeker Portal • {user.fullName}
-            </span>
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-50 px-3 py-1 text-xs font-semibold text-amber-800 ring-1 ring-amber-200">
-              <Layers className="h-3.5 w-3.5" />
-              Integrated Route Preview
             </span>
           </div>
 
@@ -1230,21 +1191,6 @@ const TemporarySeekerRouteView: React.FC<TemporarySeekerRouteViewProps> = ({
               )}
             </>
           )}
-
-          <dl className="mt-5 grid gap-3 rounded-2xl border border-slate-200/80 bg-slate-50/80 p-4 text-xs sm:grid-cols-2">
-            <div>
-              <dt className="font-medium text-slate-500">Planned Screen File</dt>
-              <dd className="mt-0.5 font-mono font-semibold text-indigo-700">
-                {meta.targetFile}
-              </dd>
-            </div>
-            <div>
-              <dt className="font-medium text-slate-500">Active Route</dt>
-              <dd className="mt-0.5 font-mono font-semibold text-slate-800">
-                {window.location.hash || meta.routeHash}
-              </dd>
-            </div>
-          </dl>
 
           {actionError && (
             <div
@@ -1653,10 +1599,6 @@ const TemporaryEmployerRouteView: React.FC<TemporaryEmployerRouteViewProps> = ({
             <span className="inline-flex items-center gap-1.5 rounded-full bg-blue-50 px-3 py-1 text-xs font-semibold text-blue-700 ring-1 ring-blue-200/80">
               <Building2 className="h-3.5 w-3.5" />
               Employer Portal • {user.fullName}
-            </span>
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-50 px-3 py-1 text-xs font-semibold text-amber-800 ring-1 ring-amber-200">
-              <Layers className="h-3.5 w-3.5" />
-              Integrated Route Preview
             </span>
           </div>
 
@@ -2478,21 +2420,6 @@ const TemporaryEmployerRouteView: React.FC<TemporaryEmployerRouteViewProps> = ({
             <AccountPasswordSettingsCard user={user} />
           )}
 
-          <dl className="mt-5 grid gap-3 rounded-2xl border border-slate-200/80 bg-slate-50/80 p-4 text-xs sm:grid-cols-2">
-            <div>
-              <dt className="font-medium text-slate-500">Planned Screen File</dt>
-              <dd className="mt-0.5 font-mono font-semibold text-indigo-700">
-                {meta.targetFile}
-              </dd>
-            </div>
-            <div>
-              <dt className="font-medium text-slate-500">Active Route</dt>
-              <dd className="mt-0.5 font-mono font-semibold text-slate-800">
-                {window.location.hash || meta.routeHash}
-              </dd>
-            </div>
-          </dl>
-
           <div className="mt-7 flex flex-col gap-3 sm:flex-row sm:flex-wrap">
             {route === 'employer-organization' && (
               <button
@@ -2531,6 +2458,14 @@ export const App: React.FC = () => {
   const [currentUser, setCurrentUser] = useState<AuthenticatedUser | null>(
     null
   );
+  const [onboardingPreferredRole, setOnboardingPreferredRole] = useState<
+    'JOB_SEEKER' | 'EMPLOYER' | null
+  >(null);
+  const [registerPrefill, setRegisterPrefill] = useState<{
+    fullName?: string;
+    email?: string;
+    notice?: string;
+  } | null>(null);
   const [isAuthChecking, setIsAuthChecking] = useState<boolean>(true);
   const [seekerProfile, setSeekerProfile] = useState<JobSeekerProfile>(
     INITIAL_JOB_SEEKER_PROFILE
@@ -2902,6 +2837,18 @@ export const App: React.FC = () => {
     navigateToLogin(
       `Sign in with a ${roleLabel} account to open the ${roleLabel} portal.`
     );
+  };
+
+  const handleGoogleOnboarding = (
+    user: AuthenticatedUser,
+    preferredRole?: 'JOB_SEEKER' | 'EMPLOYER' | null
+  ) => {
+    setCurrentUser(user);
+    setOnboardingPreferredRole(preferredRole ?? null);
+    setLoginRedirectNotice(null);
+    window.location.hash = '#/onboarding';
+    setActiveScreen('onboarding');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   const handleLoginSuccess = (
@@ -3410,11 +3357,31 @@ export const App: React.FC = () => {
       return null;
     }
 
+    if (activeScreen === 'onboarding' && currentUser) {
+      return (
+        <GoogleOnboardingPage
+          user={currentUser}
+          initialRole={onboardingPreferredRole}
+          onComplete={(updatedUser) => {
+            setOnboardingPreferredRole(null);
+            handleLoginSuccess(updatedUser, true);
+          }}
+          onLogout={handleLogoutToLanding}
+        />
+      );
+    }
+
     if (activeScreen === 'register') {
       return (
         <RegistrationPage
           onBackToHome={navigateToLanding}
-          onNavigateToLogin={() => navigateToLogin()}
+          onNavigateToLogin={(notice) => {
+            setRegisterPrefill(null);
+            navigateToLogin(notice);
+          }}
+          onLoginSuccess={handleLoginSuccess}
+          onGoogleOnboarding={handleGoogleOnboarding}
+          initialPrefill={registerPrefill}
         />
       );
     }
@@ -3423,8 +3390,12 @@ export const App: React.FC = () => {
       return (
         <LoginPage
           onBackToHome={navigateToLanding}
-          onNavigateToRegister={navigateToRegister}
+          onNavigateToRegister={(prefill) => {
+            setRegisterPrefill(prefill ?? null);
+            navigateToRegister();
+          }}
           onLoginSuccess={handleLoginSuccess}
+          onGoogleOnboarding={(user) => handleGoogleOnboarding(user, null)}
           onOpenPlaceholder={setPlaceholderAction}
           redirectNotice={loginRedirectNotice}
         />

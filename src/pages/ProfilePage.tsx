@@ -1159,7 +1159,7 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
                     }));
                     clearFieldError('personal.headline');
                   }}
-                  placeholder="e.g., Registered Nurse specializing in Acute Care & Emergency Nursing"
+                  placeholder="e.g., Registered Nurse or Full-Stack Software Engineer"
                   className={inputClass(Boolean(errors['personal.headline']))}
                 />
                 {errors['personal.headline'] && (
@@ -1276,7 +1276,7 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
                     }));
                     clearFieldError('professional.currentJobTitle');
                   }}
-                  placeholder="e.g., Registered Nurse"
+                  placeholder="e.g., Registered Nurse or Software Engineer"
                   className={inputClass(
                     Boolean(errors['professional.currentJobTitle'])
                   )}
@@ -1782,7 +1782,7 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
                             e.target.value
                           )
                         }
-                        placeholder="e.g., Registered Nurse"
+                        placeholder="e.g., Registered Nurse or Software Engineer"
                         className={inputClass(
                           Boolean(errors[`experience.${index}.jobTitle`])
                         )}
@@ -1812,7 +1812,7 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
                             e.target.value
                           )
                         }
-                        placeholder="e.g., Al-Shifa Specialty Hospital"
+                        placeholder="e.g., Acme Corp or City Medical Center"
                         className={inputClass(
                           Boolean(errors[`experience.${index}.organization`])
                         )}
@@ -1920,7 +1920,7 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
                             e.target.value
                           )
                         }
-                        placeholder="Summarize clinical duties, patient care outcomes, and key procedures..."
+                        placeholder="Summarize key responsibilities, achievements, and outcomes..."
                         className={inputClass(
                           Boolean(
                             errors[`experience.${index}.responsibilities`]
@@ -1959,7 +1959,7 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
                   5. Skills
                 </h2>
                 <p className="text-xs text-slate-500">
-                  Core clinical and professional competencies matched against
+                  Core technical, domain, and professional competencies matched against
                   vacancies
                 </p>
               </div>
@@ -2025,7 +2025,7 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
                         handleAddSkill();
                       }
                     }}
-                    placeholder="Type a skill (e.g., ICU Monitoring) and click Add"
+                    placeholder="Type a skill (e.g., ICU Monitoring, Python, Project Management) and click Add"
                     aria-label="Add new skill"
                     className={inputClass(Boolean(skillHintError))}
                   />
@@ -2089,7 +2089,7 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
                   6. Certifications
                 </h2>
                 <p className="text-xs text-slate-500">
-                  Licenses, clinical credentials, and professional
+                  Licenses, credentials, and professional
                   certifications
                 </p>
               </div>

@@ -738,7 +738,7 @@ export const CreateVacancyPage: React.FC<CreateVacancyPageProps> = ({
                   setInfo((prev) => ({ ...prev, title: e.target.value }));
                   clearError('title');
                 }}
-                placeholder="e.g., Registered Nurse — Cardiac Care Unit"
+                placeholder="e.g., Registered Nurse or Software Engineer"
                 className={inputClass(Boolean(errors.title))}
               />
               {errors.title && (
@@ -1057,7 +1057,7 @@ export const CreateVacancyPage: React.FC<CreateVacancyPageProps> = ({
                 setDescription(e.target.value);
                 clearError('description');
               }}
-              placeholder="Describe the role overview, required education, clinical experience, skills, certifications, and key responsibilities..."
+              placeholder="Describe the role overview, required education, relevant experience, skills, certifications, and key responsibilities..."
               className={`${inputClass(Boolean(errors.description))} leading-relaxed`}
             />
           </div>
@@ -1408,7 +1408,7 @@ export const CreateVacancyPage: React.FC<CreateVacancyPageProps> = ({
                     );
                   }
                 }}
-                placeholder="Add a skill (e.g., Cardiac Telemetry, Triage)..."
+                placeholder="Add a skill (e.g., Patient Care, Python, Financial Modeling)..."
                 aria-label="Add vacancy skill"
                 className={inputClass(false)}
               />

@@ -77,7 +77,7 @@ export const JobSeekerShell: React.FC<JobSeekerShellProps> = ({
   searchQuery,
   onSearchChange,
   onSearchSubmit,
-  searchPlaceholder = 'Search jobs, hospitals, skills...',
+  searchPlaceholder = 'Search jobs, organizations, skills...',
   onNavigate,
   onNavigateToLanding,
   onLogout,

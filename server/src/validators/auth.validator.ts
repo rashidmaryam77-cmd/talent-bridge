@@ -87,6 +87,43 @@ export const loginSchema = z.object({
   }),
 });
 
+export const googleAuthSchema = z.object({
+  body: z.object({
+    credential: z.string().trim().min(1, 'Google credential is required.'),
+    intent: z.enum(['login', 'signup']).optional().default('login'),
+    role: z
+      .enum([USER_ROLES.JOB_SEEKER, USER_ROLES.EMPLOYER], {
+        errorMap: () => ({
+          message: 'Account type must be either JOB_SEEKER or EMPLOYER.',
+        }),
+      })
+      .optional(),
+    rememberMe: z.boolean().optional().default(true),
+  }),
+});
+
+export const googleOnboardingSchema = z.object({
+  body: z
+    .object({
+      role: z.enum([USER_ROLES.JOB_SEEKER, USER_ROLES.EMPLOYER], {
+        errorMap: () => ({
+          message: 'Account type must be either JOB_SEEKER or EMPLOYER.',
+        }),
+      }),
+      jobSeeker: jobSeekerDetailsSchema,
+      employer: employerDetailsSchema.optional(),
+    })
+    .superRefine((data, context) => {
+      if (data.role === USER_ROLES.EMPLOYER && !data.employer?.organizationName) {
+        context.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['employer', 'organizationName'],
+          message: 'Organization name is required for Employer onboarding.',
+        });
+      }
+    }),
+});
+
 export const changePasswordSchema = z.object({
   body: z
     .object({
@@ -111,4 +148,6 @@ export const changePasswordSchema = z.object({
 export type RegisterInput = z.infer<typeof registerSchema>['body'];
 export type AdminRegisterInput = z.infer<typeof adminRegisterSchema>['body'];
 export type LoginInput = z.infer<typeof loginSchema>['body'];
+export type GoogleAuthInput = z.infer<typeof googleAuthSchema>['body'];
+export type GoogleOnboardingInput = z.infer<typeof googleOnboardingSchema>['body'];
 export type ChangePasswordInput = z.infer<typeof changePasswordSchema>['body'];
