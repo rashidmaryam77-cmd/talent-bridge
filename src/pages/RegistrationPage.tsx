@@ -19,9 +19,11 @@ import {
   UserCheck,
 } from 'lucide-react';
 import { BrandLogo } from '../components/BrandLogo';
+import { GoogleAuthSection } from '../components/GoogleAuthSection';
 import { ApiError } from '../services/api';
 import { registerUser } from '../services/authService';
 import { useProfessionalFields } from '../services/professionalFieldsService';
+import type { AuthenticatedUser } from '../types/auth';
 
 type AccountRole = 'JOB_SEEKER' | 'EMPLOYER';
 
@@ -53,7 +55,17 @@ type ValidationErrors = Record<string, string>;
 
 interface RegistrationPageProps {
   onBackToHome: () => void;
-  onNavigateToLogin: () => void;
+  onNavigateToLogin: (notice?: string) => void;
+  onLoginSuccess?: (user: AuthenticatedUser, rememberMe: boolean) => void;
+  onGoogleOnboarding?: (
+    user: AuthenticatedUser,
+    preferredRole?: 'JOB_SEEKER' | 'EMPLOYER' | null
+  ) => void;
+  initialPrefill?: {
+    fullName?: string;
+    email?: string;
+    notice?: string;
+  } | null;
 }
 
 const STEPS = [
@@ -106,11 +118,17 @@ const MIN_PASSWORD_LENGTH = 8;
 export const RegistrationPage: React.FC<RegistrationPageProps> = ({
   onBackToHome,
   onNavigateToLogin,
+  onLoginSuccess,
+  onGoogleOnboarding,
+  initialPrefill = null,
 }) => {
   const fieldCatalog = useProfessionalFields();
   const [currentStep, setCurrentStep] = useState<number>(1);
-  const [formData, setFormData] =
-    useState<RegistrationFormState>(INITIAL_FORM_STATE);
+  const [formData, setFormData] = useState<RegistrationFormState>(() => ({
+    ...INITIAL_FORM_STATE,
+    fullName: initialPrefill?.fullName || '',
+    email: initialPrefill?.email || '',
+  }));
   const [errors, setErrors] = useState<ValidationErrors>({});
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
@@ -515,6 +533,15 @@ export const RegistrationPage: React.FC<RegistrationPageProps> = ({
                 })}
               </ol>
             </nav>
+
+            {initialPrefill?.notice && (
+              <div
+                role="status"
+                className="mb-5 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs font-medium text-amber-900"
+              >
+                {initialPrefill.notice}
+              </div>
+            )}
 
             {/* Step Card Container */}
             <form
@@ -1410,6 +1437,25 @@ export const RegistrationPage: React.FC<RegistrationPageProps> = ({
                 )}
               </div>
             </form>
+
+            {currentStep === 1 && (
+              <GoogleAuthSection
+                mode="register"
+                selectedRole={formData.role ?? undefined}
+                disabled={isSubmitting}
+                onSuccess={(response) => {
+                  if (
+                    (response.isNewUser || response.needsRoleDetails) &&
+                    onGoogleOnboarding
+                  ) {
+                    onGoogleOnboarding(response.user, formData.role);
+                    return;
+                  }
+                  onLoginSuccess?.(response.user, true);
+                }}
+                onAccountExists={(message) => onNavigateToLogin(message)}
+              />
+            )}
           </div>
         )}
       </main>

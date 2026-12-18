@@ -2,6 +2,8 @@ import { Router } from 'express';
 import {
   checkRoleAccess,
   getCsrfToken,
+  googleAuth,
+  googleOnboarding,
   login,
   logout,
   me,
@@ -22,6 +24,8 @@ import {
 import { validateRequest } from '../middleware/validateRequest.js';
 import {
   changePasswordSchema,
+  googleAuthSchema,
+  googleOnboardingSchema,
   loginSchema,
   registerSchema,
 } from '../validators/auth.validator.js';
@@ -36,6 +40,14 @@ router.post(
   register
 );
 router.post('/login', loginRateLimiter, validateRequest(loginSchema), login);
+router.post('/google', loginRateLimiter, validateRequest(googleAuthSchema), googleAuth);
+router.post(
+  '/google/onboarding',
+  csrfProtection,
+  requireAuth,
+  validateRequest(googleOnboardingSchema),
+  googleOnboarding
+);
 router.post('/logout', csrfProtection, requireAuth, logout);
 router.get('/me', requireAuth, me);
 router.patch(

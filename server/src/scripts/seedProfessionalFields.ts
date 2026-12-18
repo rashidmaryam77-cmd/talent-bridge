@@ -41,6 +41,54 @@ const professionalFields = [
     name: 'Dentistry & Oral Health',
     description: 'Dental practice and oral health services.',
   },
+  {
+    name: 'Software Engineering & IT',
+    description: 'Software development, systems engineering, and information technology.',
+  },
+  {
+    name: 'Data Science & AI',
+    description: 'Data analytics, machine learning, and artificial intelligence.',
+  },
+  {
+    name: 'Cybersecurity & Cloud',
+    description: 'Information security, cloud architecture, and infrastructure operations.',
+  },
+  {
+    name: 'Engineering (Civil, Mechanical & Electrical)',
+    description: 'Civil, mechanical, electrical, and industrial engineering disciplines.',
+  },
+  {
+    name: 'Finance, Accounting & Banking',
+    description: 'Financial services, accounting, auditing, and banking operations.',
+  },
+  {
+    name: 'Business, Management & Consulting',
+    description: 'Business strategy, management, and advisory consulting.',
+  },
+  {
+    name: 'Marketing, Sales & Communications',
+    description: 'Marketing, brand strategy, sales, and corporate communications.',
+  },
+  {
+    name: 'Design, Creative & Media',
+    description: 'Product design, visual arts, creative direction, and digital media.',
+  },
+  {
+    name: 'Education & Academic Research',
+    description: 'Teaching, academic administration, and scholarly research.',
+  },
+  {
+    name: 'Human Resources & Operations',
+    description: 'Talent management, human resources, and organizational operations.',
+  },
+  {
+    name: 'Legal & Public Policy',
+    description: 'Legal practice, regulatory compliance, and public policy.',
+  },
+  {
+    name: 'Other',
+    description: 'Other professional fields and interdisciplinary roles.',
+  },
 ];
 
 async function seedProfessionalFields(): Promise<void> {

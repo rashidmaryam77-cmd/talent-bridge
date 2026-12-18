@@ -479,7 +479,7 @@ export const JobSeekerDashboard: React.FC<JobSeekerDashboardProps> = ({
               {matchOverviewStats.applicationsUnderReviewCount}
             </p>
             <p className="mt-1.5 text-xs text-slate-500">
-              Reviewed by hospital recruiters
+              Reviewed by organization recruiters
             </p>
           </button>
         </div>

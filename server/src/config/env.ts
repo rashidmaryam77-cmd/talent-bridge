@@ -31,6 +31,7 @@ const envSchema = z.object({
   JWT_EXPIRES_IN: z.string().default('8h'),
   AUTH_COOKIE_NAME: z.string().default('tb_auth_token'),
   CSRF_COOKIE_NAME: z.string().default('tb_csrf_token'),
+  GOOGLE_CLIENT_ID: z.string().trim().optional().transform((value) => (value ? value : undefined)),
   GEMINI_API_KEY: z.string().trim().optional().transform((value) =>
     value && value !== 'YOUR_NEW_API_KEY' ? value : undefined
   ),
