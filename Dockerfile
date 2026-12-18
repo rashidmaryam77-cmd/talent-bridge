@@ -11,10 +11,12 @@ RUN npm ci --include=dev
 
 COPY . .
 
+ARG VITE_GOOGLE_CLIENT_ID
+ENV VITE_GOOGLE_CLIENT_ID=${VITE_GOOGLE_CLIENT_ID}
 ENV VITE_API_BASE_URL=/api
+
 RUN npm run build
 
-# Build backend
 WORKDIR /app/server
 
 RUN npm ci --include=dev
