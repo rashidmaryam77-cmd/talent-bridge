@@ -15,7 +15,21 @@ export const createApp = () => {
 if (env.NODE_ENV === 'production') {
   app.set('trust proxy', 1);
 }
-  app.use(helmet());
+ app.use(
+  helmet({
+    contentSecurityPolicy: {
+      directives: {
+        scriptSrc: ["'self'", "https://accounts.google.com/gsi/client"],
+        frameSrc: ["'self'", "https://accounts.google.com/gsi/"],
+        connectSrc: ["'self'", "https://accounts.google.com/gsi/"],
+        styleSrc: ["'self'", "'unsafe-inline'", "https://accounts.google.com/gsi/style"],
+      },
+    },
+    crossOriginOpenerPolicy: {
+      policy: "same-origin-allow-popups",
+    },
+  })
+);
   app.use(
     cors({
       origin: (origin, callback) => {
