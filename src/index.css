@@ -15,6 +15,36 @@
   h1, h2, h3, h4 {
     font-family: 'Plus Jakarta Sans', 'Inter', ui-sans-serif, system-ui, sans-serif;
   }
+
+  /*
+   * Standard form text & placeholder colours (applies app-wide).
+   * Entered text uses the normal dark slate colour; placeholders use a muted
+   * slate-400 tone that is visibly distinct but still readable. Native
+   * placeholder behaviour handles show/hide while typing and clearing.
+   */
+  input,
+  textarea,
+  select {
+    color: #0f172a; /* slate-900 */
+  }
+
+  input::placeholder,
+  textarea::placeholder {
+    color: #94a3b8; /* slate-400 */
+    opacity: 1;
+  }
+
+  input:disabled::placeholder,
+  textarea:disabled::placeholder {
+    color: #cbd5e1; /* slate-300 */
+  }
+
+  /* Empty native date/time inputs show their format hint in the muted placeholder colour */
+  input[type='date'][value='']::-webkit-datetime-edit,
+  input[type='month'][value='']::-webkit-datetime-edit,
+  input[type='datetime-local'][value='']::-webkit-datetime-edit {
+    color: #94a3b8;
+  }
 }
 
 .bg-hero-mesh {

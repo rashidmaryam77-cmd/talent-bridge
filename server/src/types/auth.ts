@@ -24,4 +24,5 @@ export interface SafeUserResponse {
   targetDashboardFile: string;
   targetRoute: string;
   createdAt: string;
+  hasPassword?: boolean;
 }

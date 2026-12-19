@@ -267,7 +267,7 @@ export const RegistrationPage: React.FC<RegistrationPageProps> = ({
 
     try {
       const isSeeker = formData.role === 'JOB_SEEKER';
-      await registerUser({
+      const response = await registerUser({
         role: formData.role,
         fullName: formData.fullName.trim(),
         email: formData.email.trim(),
@@ -293,6 +293,10 @@ export const RegistrationPage: React.FC<RegistrationPageProps> = ({
       });
 
       setIsSubmitting(false);
+      if (response.user && onLoginSuccess) {
+        onLoginSuccess(response.user, false);
+        return;
+      }
       setIsSubmitted(true);
       window.scrollTo({ top: 0, behavior: 'smooth' });
     } catch (err) {

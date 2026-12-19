@@ -1,6 +1,15 @@
+import type { Prisma } from '@prisma/client';
 import { prisma } from '../config/prisma.js';
 import type { UserRole } from '../types/auth.js';
 import { AppError } from '../utils/appError.js';
+import {
+  DEFAULT_NOTIFICATION_PREFERENCES,
+  parseProfileSummaryMetadata,
+  serializeProfileSummaryMetadata,
+  type NotificationPreferences,
+} from '../utils/profileMetadata.js';
+import type { UpdateNotificationPreferencesInput } from '../validators/notifications.validator.js';
+import { ensureJobSeekerProfileId } from './profile.service.js';
 
 export interface NotificationDto {
   id: string;
@@ -166,4 +175,97 @@ export async function markAllNotificationsRead(userId: number): Promise<number> 
   });
 
   return result.count;
+}
+
+export async function getNotificationPreferencesForSeeker(
+  userId: number
+): Promise<NotificationPreferences> {
+  const profileId = await ensureJobSeekerProfileId(userId);
+  const profile = await prisma.job_seeker_profiles.findUnique({
+    where: { profile_id: profileId },
+    select: { professional_summary: true },
+  });
+  const meta = parseProfileSummaryMetadata(profile?.professional_summary);
+  return {
+    ...DEFAULT_NOTIFICATION_PREFERENCES,
+    ...(meta.notificationPreferences ?? {}),
+  };
+}
+
+export async function updateNotificationPreferencesForSeeker(
+  userId: number,
+  input: UpdateNotificationPreferencesInput
+): Promise<NotificationPreferences> {
+  const profileId = await ensureJobSeekerProfileId(userId);
+  const profile = await prisma.job_seeker_profiles.findUnique({
+    where: { profile_id: profileId },
+    select: {
+      professional_summary: true,
+      location: true,
+      preferred_job_type: true,
+    },
+  });
+
+  const meta = parseProfileSummaryMetadata(
+    profile?.professional_summary,
+    undefined,
+    profile?.location,
+    profile?.preferred_job_type
+  );
+
+  const nextPreferences: NotificationPreferences = {
+    ...DEFAULT_NOTIFICATION_PREFERENCES,
+    ...(meta.notificationPreferences ?? {}),
+    ...(input.applicationStatusUpdates !== undefined
+      ? { applicationStatusUpdates: input.applicationStatusUpdates }
+      : {}),
+    ...(input.newJobRecommendations !== undefined
+      ? { newJobRecommendations: input.newJobRecommendations }
+      : {}),
+    ...(input.relevantJobAlerts !== undefined
+      ? { relevantJobAlerts: input.relevantJobAlerts }
+      : {}),
+    ...(input.accountSecurityAlerts !== undefined
+      ? { accountSecurityAlerts: input.accountSecurityAlerts }
+      : {}),
+  };
+
+  await prisma.$transaction(async (tx) => {
+    await tx.job_seeker_profiles.update({
+      where: { profile_id: profileId },
+      data: {
+        professional_summary: serializeProfileSummaryMetadata({
+          ...meta,
+          notificationPreferences: nextPreferences,
+        }),
+        updated_at: new Date(),
+      },
+    });
+
+    await tx.audit_events.create({
+      data: {
+        actor_type: 'USER',
+        actor_user_id: userId,
+        action: 'NOTIFICATION_PREFERENCES_UPDATED',
+        target_type: 'job_seeker_profile',
+        target_id: profileId,
+      },
+    });
+  });
+
+  return nextPreferences;
+}
+
+export async function shouldNotifyJobSeeker(
+  tx: Prisma.TransactionClient,
+  userId: number,
+  preferenceKey: keyof NotificationPreferences
+): Promise<boolean> {
+  const profile = await tx.job_seeker_profiles.findUnique({
+    where: { user_id: userId },
+    select: { professional_summary: true },
+  });
+  if (!profile) return true;
+  const meta = parseProfileSummaryMetadata(profile.professional_summary);
+  return meta.notificationPreferences?.[preferenceKey] ?? true;
 }

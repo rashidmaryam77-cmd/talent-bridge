@@ -48,6 +48,19 @@ export async function markNotificationReadApi(
   return response.notification;
 }
 
+export interface NotificationPreferences {
+  applicationStatusUpdates: boolean;
+  newJobRecommendations: boolean;
+  relevantJobAlerts: boolean;
+  accountSecurityAlerts: boolean;
+}
+
+export interface NotificationPreferencesResponse {
+  status: string;
+  message?: string;
+  preferences: NotificationPreferences;
+}
+
 export async function markAllNotificationsReadApi(): Promise<number> {
   await ensureCsrfToken();
   const response = await apiRequest<MarkAllNotificationsReadResponse>(
@@ -57,4 +70,28 @@ export async function markAllNotificationsReadApi(): Promise<number> {
     }
   );
   return response.updatedCount;
+}
+
+export async function fetchNotificationPreferences(): Promise<NotificationPreferences> {
+  const response = await apiRequest<NotificationPreferencesResponse>(
+    '/notifications/preferences',
+    {
+      method: 'GET',
+    }
+  );
+  return response.preferences;
+}
+
+export async function updateNotificationPreferencesApi(
+  preferences: Partial<NotificationPreferences>
+): Promise<NotificationPreferences> {
+  await ensureCsrfToken();
+  const response = await apiRequest<NotificationPreferencesResponse>(
+    '/notifications/preferences',
+    {
+      method: 'PATCH',
+      body: preferences,
+    }
+  );
+  return response.preferences;
 }

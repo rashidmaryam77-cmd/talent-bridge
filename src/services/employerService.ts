@@ -5,7 +5,10 @@ import {
 import { AuthenticatedUser } from '../types/auth.js';
 import {
   EmployerCandidateItem,
+  EmployerNotificationPreferences,
   EmployerOrganizationProfile,
+  EmployerPrivacySettings,
+  EmployerRecruitmentPreferences,
   EmployerVacancyItem,
   EmployerVacancyStatus,
   ExtractedVacancyRequirements,
@@ -31,15 +34,31 @@ export interface EmployerOrganizationResponse {
 }
 
 export interface ExtractVacancyPayload {
-  title: string;
+  title?: string;
   professionalField?: string;
   experienceLevel?: string;
-  description: string;
+  description?: string;
+  fileName?: string;
+  fileSizeBytes?: number;
+  fileContentBase64?: string;
+}
+
+export interface ExtractedVacancyFields {
+  title?: string;
+  description?: string;
+  professionalField?: string;
+  location?: string;
+  workArrangement?: string;
+  employmentType?: string;
+  experienceLevel?: string;
+  salaryRange?: string;
 }
 
 export interface ExtractVacancyResponse {
   status: string;
   requirements: ExtractedVacancyRequirements;
+  extractedFields?: ExtractedVacancyFields;
+  usedOcr?: boolean;
 }
 
 export interface CreateVacancyPayload {
@@ -88,8 +107,39 @@ export interface UpdateOrganizationPayload {
   accreditation?: string;
   primaryRecruiter?: string;
   contactEmail: string;
+  contactPhone?: string;
+  website?: string;
+  industry?: string;
+  organizationSize?: string;
   departments: string[];
   summary?: string;
+}
+
+export interface EmployerSettingsResponse {
+  status: string;
+  message?: string;
+  organization: EmployerOrganizationProfile;
+  recruitmentPreferences: EmployerRecruitmentPreferences;
+  notificationPreferences: EmployerNotificationPreferences;
+  privacySettings: EmployerPrivacySettings;
+  user?: AuthenticatedUser | null;
+}
+
+export interface UpdateEmployerSettingsPayload {
+  organization?: {
+    name: string;
+    contactEmail: string;
+    primaryRecruiter: string;
+    contactPhone?: string;
+    website?: string;
+    location?: string;
+    industry?: string;
+    organizationSize?: string;
+    summary?: string;
+  };
+  recruitmentPreferences?: EmployerRecruitmentPreferences;
+  notificationPreferences?: Partial<EmployerNotificationPreferences>;
+  privacySettings?: Partial<EmployerPrivacySettings>;
 }
 
 export async function fetchEmployerOverview(): Promise<EmployerOverviewResponse> {
@@ -118,9 +168,46 @@ export async function updateEmployerOrganizationApi(
   });
 }
 
+export async function fetchEmployerSettings(): Promise<EmployerSettingsResponse> {
+  return apiRequest<EmployerSettingsResponse>('/employer/settings', {
+    method: 'GET',
+  });
+}
+
+export async function updateEmployerSettingsApi(
+  payload: UpdateEmployerSettingsPayload
+): Promise<EmployerSettingsResponse> {
+  await ensureCsrfToken();
+  return apiRequest<EmployerSettingsResponse>('/employer/settings', {
+    method: 'PUT',
+    body: payload,
+  });
+}
+
+export function readVacancyPdfAsBase64(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === 'string') {
+        resolve(reader.result);
+      } else {
+        reject(new Error('Failed to read the selected PDF file.'));
+      }
+    };
+    reader.onerror = () => {
+      reject(new Error('Unable to read the selected PDF file.'));
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
 export async function extractVacancyRequirementsApi(
   payload: ExtractVacancyPayload
-): Promise<ExtractedVacancyRequirements> {
+): Promise<{
+  requirements: ExtractedVacancyRequirements;
+  extractedFields: ExtractedVacancyFields;
+  usedOcr: boolean;
+}> {
   await ensureCsrfToken();
   const response = await apiRequest<ExtractVacancyResponse>(
     '/employer/vacancies/extract',
@@ -129,7 +216,11 @@ export async function extractVacancyRequirementsApi(
       body: payload,
     }
   );
-  return response.requirements;
+  return {
+    requirements: response.requirements,
+    extractedFields: response.extractedFields ?? {},
+    usedOcr: Boolean(response.usedOcr),
+  };
 }
 
 export interface EmployerApplicationDetailsResponse {

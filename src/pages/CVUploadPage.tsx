@@ -25,13 +25,19 @@ import {
   User,
   X,
 } from 'lucide-react';
+import { FlexibleDateInput } from '../components/FlexibleDateInput';
 import { JobSeekerShell } from '../components/JobSeekerShell';
 import {
   formatYearMonth,
   SUGGESTED_SKILLS,
 } from '../data/jobSeekerProfileData';
 import { ApiError } from '../services/api';
-import { getCvDownloadUrl, readFileAsBase64, uploadAndExtractCv } from '../services/cvService';
+import {
+  fetchCvStatus,
+  getCvDownloadUrl,
+  readFileAsBase64,
+  uploadAndExtractCv,
+} from '../services/cvService';
 import { AuthenticatedUser } from '../types/auth';
 import {
   CertificationEntry,
@@ -184,6 +190,9 @@ export const CVUploadPage: React.FC<CVUploadPageProps> = ({
   const [selectedFile, setSelectedFile] = useState<SelectedCvFile | null>(null);
   const [isDragActive, setIsDragActive] = useState(false);
   const [fileError, setFileError] = useState<string | null>(null);
+  const [geminiAvailable, setGeminiAvailable] = useState(false);
+  const [extractionMode, setExtractionMode] = useState<'local' | 'gemini'>('local');
+  const [geminiConsent, setGeminiConsent] = useState(false);
 
   // Step 2: Backend CV extraction state
   const [processingStepIndex, setProcessingStepIndex] = useState(0);
@@ -194,6 +203,7 @@ export const CVUploadPage: React.FC<CVUploadPageProps> = ({
     EMPTY_EXTRACTED_CV_DATA
   );
   const [extractionSource, setExtractionSource] = useState<'gemini' | 'heuristic' | null>(null);
+  const [fallbackNotice, setFallbackNotice] = useState<string | null>(null);
   const [editedFields, setEditedFields] = useState<Record<string, boolean>>({});
   const [uncertainFields, setUncertainFields] = useState<
     Record<string, string>
@@ -219,7 +229,16 @@ export const CVUploadPage: React.FC<CVUploadPageProps> = ({
   };
 
   useEffect(() => {
+    let active = true;
+    fetchCvStatus()
+      .then((res) => {
+        if (active) setGeminiAvailable(res.geminiAvailable);
+      })
+      .catch(() => {
+        if (active) setGeminiAvailable(false);
+      });
     return () => {
+      active = false;
       clearProcessingTimers();
     };
   }, []);
@@ -309,12 +328,18 @@ export const CVUploadPage: React.FC<CVUploadPageProps> = ({
       setFileError('Please select a PDF or DOCX CV file before processing.');
       return;
     }
+    if (extractionMode === 'gemini' && !geminiConsent) {
+      setFileError(
+        'Please check the consent box before using Gemini AI extraction, or choose Local Extraction instead.'
+      );
+      return;
+    }
 
     clearProcessingTimers();
     setFileError(null);
     setConfirmError(null);
     setExtractionSource(null);
-    setExtractionSource(null);
+    setFallbackNotice(null);
     setEditedFields({});
     setValidationErrors({});
     setSkillInput('');
@@ -344,11 +369,14 @@ export const CVUploadPage: React.FC<CVUploadPageProps> = ({
         fileFormat: selectedFile.format,
         fileSizeBytes: selectedFile.sizeBytes,
         fileContentBase64,
+        extractionMode,
+        geminiConsent: extractionMode === 'gemini' ? geminiConsent : false,
       });
 
       clearProcessingTimers();
       setReviewData(response.extractedData);
       setExtractionSource(response.extractionSource);
+      setFallbackNotice(response.fallbackNotice ?? null);
       setUncertainFields(response.uncertainFields || {});
       setProcessingStepIndex(PROCESSING_STEPS.length - 1);
       setProcessingProgress(100);
@@ -901,43 +929,6 @@ export const CVUploadPage: React.FC<CVUploadPageProps> = ({
       onNavigateToLanding={onNavigateToLanding}
       onLogout={onLogout}
     >
-      {/* Top Quick Navigation Strip */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={() => onNavigate('overview')}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 shadow-sm transition-colors hover:border-slate-300 hover:bg-slate-50"
-          >
-            <ArrowLeft className="h-3.5 w-3.5" />
-            Back to Dashboard
-          </button>
-
-          <button
-            type="button"
-            onClick={() => onNavigate('profile')}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 shadow-sm transition-colors hover:border-indigo-200 hover:bg-indigo-50/50 hover:text-indigo-700"
-          >
-            <User className="h-3.5 w-3.5 text-indigo-600" />
-            My Profile
-          </button>
-
-          <button
-            type="button"
-            onClick={() => onNavigate('recommended-jobs')}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 shadow-sm transition-colors hover:border-indigo-200 hover:bg-indigo-50/50 hover:text-indigo-700"
-          >
-            <Sparkles className="h-3.5 w-3.5 text-indigo-600" />
-            Recommended Jobs
-          </button>
-        </div>
-
-        <span className="inline-flex items-center gap-1.5 rounded-full bg-indigo-50 px-3 py-1 text-xs font-semibold text-indigo-800 ring-1 ring-indigo-200">
-          <ShieldCheck className="h-3.5 w-3.5" />
-          Backend CV extraction
-        </span>
-      </div>
-
       {/* Existing Saved CV Session Banner (on Upload stage if user previously confirmed a CV) */}
       {savedCv && stage === 'upload' && (
         <div className="flex flex-col justify-between gap-3 rounded-2xl border border-emerald-200/90 bg-emerald-50/70 px-5 py-4 sm:flex-row sm:items-center">
@@ -1130,109 +1121,170 @@ export const CVUploadPage: React.FC<CVUploadPageProps> = ({
                 : 'border-slate-300 bg-slate-50/60 hover:border-indigo-300 hover:bg-indigo-50/25'
             }`}
           >
-            <div
-              className={`flex h-14 w-14 items-center justify-center rounded-2xl transition-colors ${
-                isDragActive
-                  ? 'bg-indigo-600 text-white'
-                  : 'bg-indigo-50 text-indigo-600 ring-1 ring-indigo-200/70'
-              }`}
-            >
-              <Upload className="h-6 w-6" />
-            </div>
+            {selectedFile ? (
+              <div className="flex w-full max-w-lg flex-col items-center justify-center text-center">
+                <div className="flex h-14 w-14 flex-col items-center justify-center rounded-2xl bg-indigo-50 text-indigo-600 shadow-sm ring-1 ring-indigo-200/70">
+                  <FileText className="h-5 w-5" />
+                  <span className="mt-0.5 font-mono text-[10px] font-extrabold leading-none tracking-wide text-indigo-700">
+                    {selectedFile.format}
+                  </span>
+                </div>
 
-            <h3 className="mt-4 font-display text-base font-bold text-slate-900 sm:text-lg">
-              {isDragActive
-                ? 'Drop your CV file here'
-                : 'Drag and drop your CV here'}
-            </h3>
-            <p className="mt-1 text-xs text-slate-500 sm:text-sm">
-              or browse your device to choose a file
-            </p>
+                <h3
+                  className="mt-4 max-w-full break-all font-display text-base font-bold text-slate-900 sm:truncate sm:text-lg"
+                  title={selectedFile.name}
+                >
+                  {selectedFile.name}
+                </h3>
 
-            <div className="mt-5 flex flex-wrap items-center justify-center gap-3">
-              <button
-                type="button"
-                onClick={() => fileInputRef.current?.click()}
-                className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-indigo-600 to-blue-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition-all hover:from-indigo-700 hover:to-blue-700 hover:shadow-md focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2"
-              >
-                <FileText className="h-4 w-4" />
-                Browse Files
-              </button>
+                <p className="mt-1 font-mono text-xs text-slate-600 sm:text-sm">
+                  {formatFileSize(selectedFile.sizeBytes)}
+                </p>
 
-            </div>
+                <div className="mt-5 flex flex-wrap items-center justify-center gap-3">
+                  <button
+                    type="button"
+                    onClick={() => fileInputRef.current?.click()}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700 shadow-sm transition-colors hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2 sm:text-sm"
+                  >
+                    <RefreshCw className="h-3.5 w-3.5" />
+                    Replace CV
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleRemoveFile}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-red-200 bg-white px-4 py-2 text-xs font-semibold text-red-600 shadow-sm transition-colors hover:bg-red-50 focus:outline-none focus:ring-2 focus:ring-red-500 focus:ring-offset-2 sm:text-sm"
+                    aria-label="Remove selected CV"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                    Remove
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <>
+                <div
+                  className={`flex h-14 w-14 items-center justify-center rounded-2xl transition-colors ${
+                    isDragActive
+                      ? 'bg-indigo-600 text-white'
+                      : 'bg-indigo-50 text-indigo-600 ring-1 ring-indigo-200/70'
+                  }`}
+                >
+                  <Upload className="h-6 w-6" />
+                </div>
 
-            <div className="mt-5 flex flex-wrap items-center justify-center gap-x-4 gap-y-1.5 text-xs text-slate-500">
-              <span className="inline-flex items-center gap-1 font-medium text-slate-600">
-                <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
-                Accepted formats: PDF, DOCX
-              </span>
-              <span aria-hidden="true" className="hidden sm:inline">
-                •
-              </span>
-              <span className="font-medium text-slate-600">
-                Maximum file size: 5 MB
-              </span>
-            </div>
+                <h3 className="mt-4 font-display text-base font-bold text-slate-900 sm:text-lg">
+                  {isDragActive
+                    ? 'Drop your CV file here'
+                    : 'Drag and drop your CV here'}
+                </h3>
+                <p className="mt-1 text-xs text-slate-500 sm:text-sm">
+                  or browse your device to choose a file
+                </p>
+
+                <div className="mt-5 flex flex-wrap items-center justify-center gap-3">
+                  <button
+                    type="button"
+                    onClick={() => fileInputRef.current?.click()}
+                    className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-indigo-600 to-blue-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition-all hover:from-indigo-700 hover:to-blue-700 hover:shadow-md focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2"
+                  >
+                    <FileText className="h-4 w-4" />
+                    Browse Files
+                  </button>
+                </div>
+
+                <div className="mt-5 flex flex-wrap items-center justify-center gap-x-4 gap-y-1.5 text-xs text-slate-500">
+                  <span className="inline-flex items-center gap-1 font-medium text-slate-600">
+                    <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
+                    Accepted formats: PDF, DOCX
+                  </span>
+                  <span aria-hidden="true" className="hidden sm:inline">
+                    •
+                  </span>
+                  <span className="font-medium text-slate-600">
+                    Maximum file size: 5 MB
+                  </span>
+                </div>
+              </>
+            )}
           </div>
 
-          {/* Selected File Preview Card */}
-          {selectedFile && (
-            <div className="mt-5 flex flex-col justify-between gap-4 rounded-2xl border border-indigo-200 bg-indigo-50/40 p-4 sm:flex-row sm:items-center">
-              <div className="flex items-center gap-3.5 min-w-0">
-                <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-white font-mono text-xs font-extrabold text-indigo-700 shadow-sm ring-1 ring-indigo-200">
-                  {selectedFile.format}
-                </div>
-                <div className="min-w-0">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <p className="truncate font-display text-sm font-bold text-slate-900">
-                      {selectedFile.name}
-                    </p>
-                  </div>
-                  <p className="mt-0.5 font-mono text-xs text-slate-600">
-                    {formatFileSize(selectedFile.sizeBytes)} • Ready for
-                    backend extraction
-                  </p>
-                </div>
-              </div>
+          {/* Extraction Method & Consent */}
+          <div className="mt-6 rounded-2xl border border-slate-200 bg-slate-50/60 p-4 sm:p-5">
+            <p className="text-xs font-bold tracking-wider text-slate-700 uppercase">
+              Extraction Method
+            </p>
+            <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setExtractionMode('local');
+                  setFileError(null);
+                }}
+                className={`flex flex-col items-start rounded-xl border p-3.5 text-left transition-all ${
+                  extractionMode === 'local'
+                    ? 'border-indigo-500 bg-white ring-2 ring-indigo-100'
+                    : 'border-slate-200 bg-white/80 hover:border-slate-300'
+                }`}
+              >
+                <span className="text-sm font-bold text-slate-900">
+                  Local Extraction
+                </span>
+                <span className="mt-1 text-xs text-slate-600">
+                  Parses your CV directly on Talent Bridge without sending text to an external AI service.
+                </span>
+              </button>
 
-              <div className="flex shrink-0 items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => fileInputRef.current?.click()}
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700 shadow-sm transition-colors hover:bg-slate-50"
-                >
-                  <RefreshCw className="h-3.5 w-3.5" />
-                  Replace CV
-                </button>
-                <button
-                  type="button"
-                  onClick={handleRemoveFile}
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-red-200 bg-white px-3 py-2 text-xs font-semibold text-red-600 transition-colors hover:bg-red-50"
-                  aria-label="Remove selected CV"
-                >
-                  <Trash2 className="h-3.5 w-3.5" />
-                  Remove
-                </button>
-              </div>
-            </div>
-          )}
-
-          {/* Prototype Transparency Notice + Primary Action */}
-          <div className="mt-6 flex flex-col justify-between gap-4 border-t border-slate-100 pt-6 sm:flex-row sm:items-center">
-            <div className="flex items-start gap-2.5 text-xs text-slate-600 max-w-md">
-              <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-indigo-600" />
-              <span>
-                You always review, correct, and confirm all extracted fields
-                before anything is saved. The review identifies whether the
-                result came from Gemini or local heuristic extraction.
-              </span>
+              <button
+                type="button"
+                disabled={!geminiAvailable}
+                onClick={() => {
+                  setExtractionMode('gemini');
+                  setFileError(null);
+                }}
+                className={`flex flex-col items-start rounded-xl border p-3.5 text-left transition-all disabled:cursor-not-allowed disabled:opacity-60 ${
+                  extractionMode === 'gemini'
+                    ? 'border-indigo-500 bg-white ring-2 ring-indigo-100'
+                    : 'border-slate-200 bg-white/80 hover:border-slate-300'
+                }`}
+              >
+                <span className="inline-flex items-center gap-1.5 text-sm font-bold text-slate-900">
+                  <Sparkles className="h-3.5 w-3.5 text-indigo-600" />
+                  Gemini AI Extraction
+                </span>
+                <span className="mt-1 text-xs text-slate-600">
+                  {geminiAvailable
+                    ? 'Uses Google Gemini on the backend for complex layouts, with automatic local fallback.'
+                    : 'Currently unavailable on the server. Local extraction remains available.'}
+                </span>
+              </button>
             </div>
 
+            {extractionMode === 'gemini' && (
+              <label className="mt-3.5 flex cursor-pointer items-start gap-2.5 rounded-xl border border-indigo-200/80 bg-indigo-50/50 p-3 text-xs leading-relaxed text-slate-700">
+                <input
+                  type="checkbox"
+                  checked={geminiConsent}
+                  onChange={(e) => {
+                    setGeminiConsent(e.target.checked);
+                    setFileError(null);
+                  }}
+                  className="mt-0.5 h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+                />
+                <span>
+                  I consent to sending extracted text from my CV to Google Gemini via the Talent Bridge backend for structured profile extraction. I will review and confirm all fields before saving.
+                </span>
+              </label>
+            )}
+          </div>
+
+          {/* Primary Action */}
+          <div className="mt-6 flex justify-end border-t border-slate-100 pt-6">
             <button
               type="button"
               onClick={handleStartProcessing}
-              disabled={!selectedFile}
-              className="inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-indigo-600 to-blue-600 px-6 py-3 text-sm font-semibold text-white shadow-sm transition-all hover:from-indigo-700 hover:to-blue-700 hover:shadow-md focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
+              disabled={!selectedFile || (extractionMode === 'gemini' && !geminiConsent)}
+              className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-indigo-600 to-blue-600 px-6 py-3 text-sm font-semibold text-white shadow-sm transition-all hover:from-indigo-700 hover:to-blue-700 hover:shadow-md focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"
             >
               <Sparkles className="h-4 w-4" />
               Upload and Process CV
@@ -1371,6 +1423,15 @@ export const CVUploadPage: React.FC<CVUploadPageProps> = ({
                 <p className="mt-2 text-xs font-semibold text-slate-700">
                   Extraction source: {extractionSource === 'gemini' ? 'Gemini' : 'Local heuristic'}
                 </p>
+                {fallbackNotice && (
+                  <div
+                    role="status"
+                    className="mt-3 flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50/90 px-3.5 py-2.5 text-xs leading-relaxed text-amber-900"
+                  >
+                    <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
+                    <span>{fallbackNotice}</span>
+                  </div>
+                )}
               </div>
 
               {/* Live Quality Counters */}
@@ -1480,7 +1541,7 @@ export const CVUploadPage: React.FC<CVUploadPageProps> = ({
                     reviewData.personal.fullName
                   )}
                 </div>
-                <input
+                <input placeholder="e.g., Sarah Ahmed"
                   id="cv-full-name"
                   type="text"
                   value={reviewData.personal.fullName}
@@ -1514,7 +1575,7 @@ export const CVUploadPage: React.FC<CVUploadPageProps> = ({
                     reviewData.personal.professionalTitle
                   )}
                 </div>
-                <input
+                <input placeholder="e.g., Registered Nurse"
                   id="cv-prof-title"
                   type="text"
                   value={reviewData.personal.professionalTitle}
@@ -1545,7 +1606,7 @@ export const CVUploadPage: React.FC<CVUploadPageProps> = ({
                   </label>
                   {getFieldBadge('personal.email', reviewData.personal.email)}
                 </div>
-                <input
+                <input placeholder="e.g., name@example.com"
                   id="cv-email"
                   type="email"
                   value={reviewData.personal.email}
@@ -1611,7 +1672,7 @@ export const CVUploadPage: React.FC<CVUploadPageProps> = ({
                     reviewData.personal.location
                   )}
                 </div>
-                <input
+                <input placeholder="e.g., Karachi, Pakistan"
                   id="cv-location"
                   type="text"
                   value={reviewData.personal.location}
@@ -1659,7 +1720,7 @@ export const CVUploadPage: React.FC<CVUploadPageProps> = ({
                     reviewData.personal.yearsOfExperience
                   )}
                 </div>
-                <input
+                <input placeholder="e.g., 4"
                   id="cv-years-exp"
                   type="number"
                   min={0}
@@ -1750,7 +1811,7 @@ export const CVUploadPage: React.FC<CVUploadPageProps> = ({
                           edu.degree
                         )}
                       </div>
-                      <input
+                      <input placeholder="e.g., BSc Nursing"
                         id={`cv-edu-degree-${index}`}
                         type="text"
                         value={edu.degree}
@@ -1783,7 +1844,7 @@ export const CVUploadPage: React.FC<CVUploadPageProps> = ({
                           edu.institution
                         )}
                       </div>
-                      <input
+                      <input placeholder="e.g., Aga Khan University"
                         id={`cv-edu-inst-${index}`}
                         type="text"
                         value={edu.institution}
@@ -1818,7 +1879,7 @@ export const CVUploadPage: React.FC<CVUploadPageProps> = ({
                           edu.fieldOfStudy
                         )}
                       </div>
-                      <input
+                      <input placeholder="e.g., Nursing"
                         id={`cv-edu-field-${index}`}
                         type="text"
                         value={edu.fieldOfStudy}
@@ -1853,7 +1914,7 @@ export const CVUploadPage: React.FC<CVUploadPageProps> = ({
                           edu.graduationYear
                         )}
                       </div>
-                      <input
+                      <input placeholder="e.g., 2021"
                         id={`cv-edu-year-${index}`}
                         type="text"
                         maxLength={4}
@@ -1982,7 +2043,7 @@ export const CVUploadPage: React.FC<CVUploadPageProps> = ({
                           exp.jobTitle
                         )}
                       </div>
-                      <input
+                      <input placeholder="e.g., Staff Nurse"
                         id={`cv-exp-title-${index}`}
                         type="text"
                         value={exp.jobTitle}
@@ -2017,7 +2078,7 @@ export const CVUploadPage: React.FC<CVUploadPageProps> = ({
                           exp.organization
                         )}
                       </div>
-                      <input
+                      <input placeholder="e.g., City Care Hospital"
                         id={`cv-exp-org-${index}`}
                         type="text"
                         value={exp.organization}
@@ -2056,12 +2117,13 @@ export const CVUploadPage: React.FC<CVUploadPageProps> = ({
                           exp.startDate
                         )}
                       </div>
-                      <input
+                      <FlexibleDateInput
                         id={`cv-exp-start-${index}`}
-                        type="month"
                         value={exp.startDate}
-                        onChange={(e) =>
-                          updateExperience(index, 'startDate', e.target.value)
+                        defaultMode="month"
+                        placeholder="e.g., 2022-01 or 2022"
+                        onChange={(val) =>
+                          updateExperience(index, 'startDate', val)
                         }
                         className={fieldInputClass(
                           `experience.${index}.startDate`,
@@ -2089,19 +2151,26 @@ export const CVUploadPage: React.FC<CVUploadPageProps> = ({
                             <span className="text-red-500">*</span>
                           )}
                         </label>
-                        {!exp.isCurrent &&
+                        {exp.isCurrent ? (
+                          <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 ring-1 ring-emerald-200">
+                            Present
+                          </span>
+                        ) : (
                           getFieldBadge(
                             `experience.${index}.endDate`,
                             exp.endDate
-                          )}
+                          )
+                        )}
                       </div>
-                      <input
+                      <FlexibleDateInput
                         id={`cv-exp-end-${index}`}
-                        type="month"
                         value={exp.endDate}
                         disabled={exp.isCurrent}
-                        onChange={(e) =>
-                          updateExperience(index, 'endDate', e.target.value)
+                        disabledDisplayValue="Present"
+                        defaultMode="month"
+                        placeholder="e.g., 2023-02 or 2023"
+                        onChange={(val) =>
+                          updateExperience(index, 'endDate', val)
                         }
                         className={fieldInputClass(
                           `experience.${index}.endDate`,
@@ -2146,7 +2215,7 @@ export const CVUploadPage: React.FC<CVUploadPageProps> = ({
                           exp.responsibilities
                         )}
                       </div>
-                      <textarea
+                      <textarea placeholder="Describe your key duties and achievements..."
                         id={`cv-exp-desc-${index}`}
                         rows={3}
                         value={exp.responsibilities}
@@ -2370,7 +2439,7 @@ export const CVUploadPage: React.FC<CVUploadPageProps> = ({
                           cert.name
                         )}
                       </div>
-                      <input
+                      <input placeholder="e.g., Basic Life Support (BLS)"
                         id={`cv-cert-name-${index}`}
                         type="text"
                         value={cert.name}
@@ -2458,16 +2527,13 @@ export const CVUploadPage: React.FC<CVUploadPageProps> = ({
                           cert.issueDate
                         )}
                       </div>
-                      <input
+                      <FlexibleDateInput
                         id={`cv-cert-date-${index}`}
-                        type="month"
                         value={cert.issueDate}
-                        onChange={(e) =>
-                          updateCertification(
-                            index,
-                            'issueDate',
-                            e.target.value
-                          )
+                        defaultMode="text"
+                        placeholder="e.g., 2023 or 2023-05"
+                        onChange={(val) =>
+                          updateCertification(index, 'issueDate', val)
                         }
                         className={fieldInputClass(
                           `certifications.${index}.issueDate`,

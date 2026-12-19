@@ -218,10 +218,7 @@ export const saveStoredCvSummary = (summary: UploadedCvSummary | null, userId?: 
 
 export const formatYearMonth = (value: string): string => {
   if (!value) return '';
-  const match = value.match(/^(\d{4})-(\d{2})$/);
-  if (!match) return value;
-  const year = Number(match[1]);
-  const monthIdx = Number(match[2]) - 1;
+  const trimmed = value.trim();
   const months = [
     'Jan',
     'Feb',
@@ -236,8 +233,25 @@ export const formatYearMonth = (value: string): string => {
     'Nov',
     'Dec',
   ];
-  if (monthIdx < 0 || monthIdx > 11) return value;
-  return `${months[monthIdx]} ${year}`;
+
+  const fullMatch = trimmed.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (fullMatch) {
+    const monthIdx = Number(fullMatch[2]) - 1;
+    const day = Number(fullMatch[3]);
+    if (monthIdx >= 0 && monthIdx <= 11 && day >= 1 && day <= 31) {
+      return `${months[monthIdx]} ${day}, ${fullMatch[1]}`;
+    }
+  }
+
+  const ymMatch = trimmed.match(/^(\d{4})-(\d{2})$/);
+  if (ymMatch) {
+    const monthIdx = Number(ymMatch[2]) - 1;
+    if (monthIdx >= 0 && monthIdx <= 11) {
+      return `${months[monthIdx]} ${ymMatch[1]}`;
+    }
+  }
+
+  return trimmed;
 };
 
 export const getUserInitials = (fullName: string): string => {

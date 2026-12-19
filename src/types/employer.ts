@@ -30,6 +30,30 @@ export interface ExtractedVacancyRequirements {
   otherQualifications: VacancyRequirementItem[];
 }
 
+export interface EmployerRecruitmentPreferences {
+  preferredExperienceLevel: string;
+  preferredQualifications: string[];
+  preferredSkills: string[];
+  preferredEmploymentTypes: string[];
+  preferredWorkArrangements: string[];
+  preferredHiringLocations: string[];
+}
+
+export interface EmployerNotificationPreferences {
+  newApplicantAlerts: boolean;
+  newCandidateRecommendations: boolean;
+  applicationStatusUpdates: boolean;
+  interviewUpdates: boolean;
+  emailNotifications: boolean;
+}
+
+export type OrganizationProfileVisibility = 'public' | 'applicants_only' | 'private';
+
+export interface EmployerPrivacySettings {
+  profileVisibility: OrganizationProfileVisibility;
+  showRecruiterContact: boolean;
+}
+
 export interface EmployerOrganizationProfile {
   id: string;
   name: string;
@@ -39,7 +63,14 @@ export interface EmployerOrganizationProfile {
   accreditation: string;
   primaryRecruiter: string;
   contactEmail: string;
+  contactPhone?: string;
+  website?: string;
+  industry?: string;
+  organizationSize?: string;
   summary: string;
+  recruitmentPreferences?: EmployerRecruitmentPreferences;
+  notificationPreferences?: EmployerNotificationPreferences;
+  privacySettings?: EmployerPrivacySettings;
 }
 
 export interface ScheduledInterviewResult {

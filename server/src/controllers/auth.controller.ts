@@ -5,8 +5,12 @@ import {
   authenticateWithGoogle,
   changeAccountPassword,
   completeGoogleOnboarding,
+  deleteUserAccount,
   recordAuthAuditEvent,
   registerAccount,
+  requestPasswordReset,
+  resetPasswordWithToken,
+  verifyPasswordResetToken,
 } from '../services/auth.service.js';
 import {
   clearAuthCookie,
@@ -16,10 +20,13 @@ import {
 } from '../utils/jwt.js';
 import type {
   ChangePasswordInput,
+  DeleteAccountInput,
+  ForgotPasswordInput,
   GoogleAuthInput,
   GoogleOnboardingInput,
   LoginInput,
   RegisterInput,
+  ResetPasswordInput,
 } from '../validators/auth.validator.js';
 
 function ensureCsrfCookie(req: Request, res: Response): string {
@@ -47,7 +54,14 @@ export const register = async (
 ): Promise<void> => {
   try {
     const user = await registerAccount(req.body as RegisterInput);
-    ensureCsrfCookie(req, res);
+
+    const token = signAuthTokenWrapper(user.userId, user.email, user.role, false);
+    setAuthCookie(res, token, false);
+
+    const csrfToken = generateCsrfToken();
+    setCsrfCookie(res, csrfToken);
+
+    await recordAuthAuditEvent(user.userId, 'USER_LOGGED_IN');
 
     res.status(201).json({
       status: 'ok',
@@ -217,6 +231,77 @@ export const updatePassword = async (
     res.status(200).json({
       status: 'ok',
       message: 'Password updated successfully.',
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const deleteAccount = async (
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> => {
+  try {
+    await deleteUserAccount(
+      req.user!.userId,
+      req.body as DeleteAccountInput
+    );
+    clearAuthCookie(res);
+    res.status(200).json({
+      status: 'ok',
+      message: 'Your account and associated personal data have been permanently deleted.',
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const forgotPassword = async (
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> => {
+  try {
+    await requestPasswordReset(req.body as ForgotPasswordInput);
+    res.status(200).json({
+      status: 'ok',
+      message:
+        'If an account exists for that email address, a password reset link has been sent. Please check your inbox and spam folder.',
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const verifyResetToken = async (
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> => {
+  try {
+    const token = String(req.query.token || '');
+    await verifyPasswordResetToken(token);
+    res.status(200).json({
+      status: 'ok',
+      valid: true,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const resetPassword = async (
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> => {
+  try {
+    await resetPasswordWithToken(req.body as ResetPasswordInput);
+    res.status(200).json({
+      status: 'ok',
+      message:
+        'Your password has been reset successfully. You can now sign in with your new password.',
     });
   } catch (error) {
     next(error);

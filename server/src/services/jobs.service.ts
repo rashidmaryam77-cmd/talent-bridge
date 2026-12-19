@@ -1,11 +1,16 @@
 import { prisma } from '../config/prisma.js';
 import { AppError } from '../utils/appError.js';
 import {
+  parseProfileSummaryMetadata,
+  serializeProfileSummaryMetadata,
+} from '../utils/profileMetadata.js';
+import {
   normalizeEmploymentType,
   parseVacancyDescriptionMetadata,
   type JobEmploymentType,
   type JobExperienceLevel,
 } from '../utils/vacancyMetadata.js';
+import { parseStoredCvPayload } from './cv.service.js';
 import {
   buildMatchExplanationFromStoredMatch,
   computeAndPersistMatch,
@@ -88,6 +93,7 @@ async function loadProfileForMatching(userId: number) {
   const profile = await prisma.job_seeker_profiles.findUnique({
     where: { profile_id: profileId },
     include: {
+      cv_documents: true,
       education: true,
       experience: true,
       certifications: true,
@@ -104,6 +110,257 @@ async function loadProfileForMatching(userId: number) {
     throw new AppError('Job seeker profile not found.', 404);
   }
   return profile;
+}
+
+export interface RecommendedCvSummaryDto {
+  fileName: string;
+  fileFormat: 'PDF' | 'DOCX';
+  fileSizeBytes: number;
+  uploadedAt: string;
+  extractionStatus: 'EXTRACTED' | 'CONFIRMED' | 'FAILED';
+  extractedSkills: string[];
+  professionalTitle?: string;
+  educationCount: number;
+  experienceCount: number;
+  certificationsCount: number;
+}
+
+export interface SeekerRecommendedJobsResult {
+  hasUploadedCv: boolean;
+  cvStatus: 'NONE' | 'EXTRACTED' | 'CONFIRMED' | 'EXTRACTION_FAILED';
+  cvSummary: RecommendedCvSummaryDto | null;
+  jobs: RecommendedJobDto[];
+  savedJobIds: string[];
+  message?: string;
+}
+
+export async function listRecommendedJobsForSeeker(
+  userId: number
+): Promise<SeekerRecommendedJobsResult> {
+  const profile = await loadProfileForMatching(userId);
+  const savedJobIds = await listSavedJobIdsForSeeker(userId);
+  const cvDoc = profile.cv_documents;
+
+  if (!cvDoc) {
+    return {
+      hasUploadedCv: false,
+      cvStatus: 'NONE',
+      cvSummary: null,
+      jobs: [],
+      savedJobIds,
+    };
+  }
+
+  const normalizedStatus = cvDoc.extraction_status.trim().toUpperCase();
+  const payload = parseStoredCvPayload(cvDoc.extracted_text);
+  const uploadedAt = cvDoc.uploaded_at.toLocaleDateString('en-US', {
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+  });
+  const fileFormat: 'PDF' | 'DOCX' =
+    cvDoc.file_type.trim().toUpperCase() === 'DOCX' ? 'DOCX' : 'PDF';
+
+  if (normalizedStatus === 'FAILED') {
+    return {
+      hasUploadedCv: true,
+      cvStatus: 'EXTRACTION_FAILED',
+      cvSummary: {
+        fileName: cvDoc.file_name,
+        fileFormat,
+        fileSizeBytes: payload.summary?.fileSizeBytes ?? 0,
+        uploadedAt,
+        extractionStatus: 'FAILED',
+        extractedSkills: [],
+        educationCount: 0,
+        experienceCount: 0,
+        certificationsCount: 0,
+      },
+      jobs: [],
+      savedJobIds,
+      message:
+        'We could not extract readable information from your uploaded CV. Please upload a clear PDF or DOCX CV to generate recommendations.',
+    };
+  }
+
+  const useExtractedOverlay =
+    normalizedStatus === 'EXTRACTED' && Boolean(payload.extractedData);
+  const extractedData = payload.extractedData;
+
+  const baseMeta = parseProfileSummaryMetadata(
+    profile.professional_summary,
+    profile.profile_preferred_fields[0]?.professional_fields.field_name,
+    profile.location,
+    profile.preferred_job_type
+  );
+
+  const effectiveProfile = useExtractedOverlay && extractedData
+    ? {
+        ...profile,
+        location: extractedData.personal.location || profile.location,
+        professional_summary: serializeProfileSummaryMetadata({
+          ...baseMeta,
+          currentJobTitle:
+            extractedData.personal.professionalTitle || baseMeta.currentJobTitle,
+          yearsOfExperience:
+            extractedData.personal.yearsOfExperience || baseMeta.yearsOfExperience,
+          headline:
+            extractedData.personal.professionalTitle || baseMeta.headline,
+        }),
+        education: extractedData.education.map((edu) => ({
+          qualification: edu.degree || null,
+          institution: edu.institution || '',
+          field_of_study: edu.fieldOfStudy || null,
+        })),
+        experience: extractedData.experience.map((exp) => ({
+          job_title: exp.jobTitle || '',
+          company_name: exp.organization || null,
+          description: exp.responsibilities || null,
+        })),
+        certifications: extractedData.certifications.map((cert) => ({
+          certification_name: cert.name || '',
+          issuing_organization: cert.issuingOrganization || null,
+        })),
+        profile_skills: extractedData.skills
+          .map((s) => s.name.trim())
+          .filter(Boolean)
+          .map((skill_name) => ({ skills: { skill_name } })),
+        cv_raw_text: payload.rawExtractedText ?? '',
+      }
+    : {
+        ...profile,
+        cv_raw_text: payload.rawExtractedText ?? '',
+      };
+
+  const effectiveMeta = parseProfileSummaryMetadata(
+    effectiveProfile.professional_summary,
+    effectiveProfile.profile_preferred_fields[0]?.professional_fields.field_name,
+    effectiveProfile.location,
+    effectiveProfile.preferred_job_type
+  );
+  const effectiveSkills = effectiveProfile.profile_skills.map(
+    (ps) => ps.skills.skill_name
+  );
+
+  const cvSummary: RecommendedCvSummaryDto = {
+    fileName: payload.summary?.fileName || cvDoc.file_name,
+    fileFormat: payload.summary?.fileFormat || fileFormat,
+    fileSizeBytes: payload.summary?.fileSizeBytes ?? 0,
+    uploadedAt: payload.summary?.confirmedAt || uploadedAt,
+    extractionStatus: normalizedStatus === 'CONFIRMED' ? 'CONFIRMED' : 'EXTRACTED',
+    extractedSkills: effectiveSkills.slice(0, 12),
+    professionalTitle: effectiveMeta.currentJobTitle || undefined,
+    educationCount: effectiveProfile.education.length,
+    experienceCount: effectiveProfile.experience.length,
+    certificationsCount: effectiveProfile.certifications.length,
+  };
+
+  const vacancies = await prisma.vacancies.findMany({
+    where: {
+      status: { in: ['PUBLISHED', 'OPEN', 'ACTIVE', 'CLOSING_SOON'] },
+      organizations: { status: 'ACTIVE' },
+    },
+    include: {
+      organizations: { select: { organization_name: true } },
+      professional_fields: { select: { field_name: true } },
+      vacancy_requirements: {
+        include: { skills: { select: { skill_name: true } } },
+      },
+    },
+    orderBy: { created_at: 'desc' },
+  });
+
+  const rankedMatches: Array<{
+    dto: RecommendedJobDto;
+    keywordHits: number;
+  }> = [];
+
+  for (const vacancy of vacancies) {
+    const meta = parseVacancyDescriptionMetadata(
+      vacancy.description,
+      vacancy.organizations.organization_name
+    );
+    const match = await prisma.$transaction((tx) =>
+      computeAndPersistMatch(
+        tx,
+        effectiveProfile,
+        {
+          ...vacancy,
+          shortDescription: meta.shortDescription,
+          department: meta.department,
+          responsibilities: meta.responsibilities,
+        },
+        userId
+      )
+    );
+    if (!match) continue;
+
+    // SRS FR-21: Never present ineligible vacancies as recommended matches.
+    // Also require genuine CV-based relevance so unrelated jobs are excluded.
+    if (!match.isEligible || !match.cvRelevance?.hasSubstantiveMatch) {
+      continue;
+    }
+
+    const timing = formatPostedTiming(vacancy.created_at);
+    const dto: RecommendedJobDto = {
+      id: `vac-${vacancy.vacancy_id}`,
+      vacancyId: vacancy.vacancy_id,
+      title: vacancy.title,
+      organization: vacancy.organizations.organization_name,
+      organizationCode: meta.organizationCode,
+      logoAccent: meta.logoAccent,
+      professionalField: vacancy.professional_fields.field_name,
+      location: vacancy.location || 'Location flexible',
+      jobType: vacancy.job_type,
+      employmentType: normalizeEmploymentType(vacancy.job_type),
+      workModel: meta.workModel,
+      experienceLevel: meta.experienceLevel,
+      experienceRequirement: meta.experienceRequirement,
+      matchScore: match.matchScore,
+      salaryRange: meta.salaryRange,
+      shortDescription: meta.shortDescription,
+      matchedSkills: match.matchedSkills,
+      missingSkills: match.missingSkills,
+      postedDate: timing.postedDate,
+      postedAgo: timing.postedAgo,
+      postedDaysAgo: timing.postedDaysAgo,
+      matchExplanation: match.matchExplanation,
+    };
+
+    rankedMatches.push({
+      dto,
+      keywordHits: match.cvRelevance.matchedKeywords.length,
+    });
+  }
+
+  rankedMatches.sort((a, b) => {
+    if (b.dto.matchScore !== a.dto.matchScore) {
+      return b.dto.matchScore - a.dto.matchScore;
+    }
+    if (b.dto.matchedSkills.length !== a.dto.matchedSkills.length) {
+      return b.dto.matchedSkills.length - a.dto.matchedSkills.length;
+    }
+    if (b.keywordHits !== a.keywordHits) {
+      return b.keywordHits - a.keywordHits;
+    }
+    return a.dto.postedDaysAgo - b.dto.postedDaysAgo;
+  });
+
+  const jobs = rankedMatches.map((entry) => entry.dto);
+  for (const job of jobs.slice(0, 5)) {
+    const aiSummary = await generateAiMatchExplanation(job.matchExplanation);
+    if (aiSummary) {
+      job.matchExplanation = { ...job.matchExplanation, aiSummary };
+    }
+  }
+
+  return {
+    hasUploadedCv: true,
+    cvStatus: normalizedStatus === 'CONFIRMED' ? 'CONFIRMED' : 'EXTRACTED',
+    cvSummary,
+    jobs,
+    savedJobIds,
+  };
 }
 
 export async function listSavedJobIdsForSeeker(

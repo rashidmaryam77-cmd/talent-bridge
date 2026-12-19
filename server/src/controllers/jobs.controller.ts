@@ -2,6 +2,7 @@ import type { NextFunction, Request, Response } from 'express';
 import {
   getJobByIdForSeeker,
   listJobsForSeeker,
+  listRecommendedJobsForSeeker,
   listSavedJobIdsForSeeker,
   toggleSavedJobForSeeker,
 } from '../services/jobs.service.js';
@@ -13,6 +14,22 @@ export const listJobs = async (
 ): Promise<void> => {
   try {
     const result = await listJobsForSeeker(req.user!.userId);
+    res.status(200).json({
+      status: 'ok',
+      ...result,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const listRecommendedJobs = async (
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> => {
+  try {
+    const result = await listRecommendedJobsForSeeker(req.user!.userId);
     res.status(200).json({
       status: 'ok',
       ...result,

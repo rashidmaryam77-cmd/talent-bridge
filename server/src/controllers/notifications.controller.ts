@@ -1,9 +1,12 @@
 import type { NextFunction, Request, Response } from 'express';
 import {
+  getNotificationPreferencesForSeeker,
   listUserNotifications,
   markAllNotificationsRead,
   markNotificationRead,
+  updateNotificationPreferencesForSeeker,
 } from '../services/notifications.service.js';
+import type { UpdateNotificationPreferencesInput } from '../validators/notifications.validator.js';
 
 export const getNotifications = async (
   req: Request,
@@ -55,6 +58,44 @@ export const markAllAsRead = async (
       status: 'ok',
       updatedCount,
       message: 'All notifications marked as read.',
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const getNotificationPreferences = async (
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> => {
+  try {
+    const preferences = await getNotificationPreferencesForSeeker(
+      req.user!.userId
+    );
+    res.status(200).json({
+      status: 'ok',
+      preferences,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const updateNotificationPreferences = async (
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> => {
+  try {
+    const preferences = await updateNotificationPreferencesForSeeker(
+      req.user!.userId,
+      req.body as UpdateNotificationPreferencesInput
+    );
+    res.status(200).json({
+      status: 'ok',
+      message: 'Notification preferences saved.',
+      preferences,
     });
   } catch (error) {
     next(error);

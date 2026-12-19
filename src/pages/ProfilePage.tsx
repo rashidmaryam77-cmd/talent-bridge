@@ -1,7 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
-  ArrowLeft,
   Award,
   Briefcase,
   Building2,
@@ -11,7 +10,6 @@ import {
   Compass,
   DollarSign,
   Edit3,
-  FileText,
   GraduationCap,
   Loader2,
   Mail,
@@ -26,6 +24,7 @@ import {
   User,
   X,
 } from 'lucide-react';
+import { FlexibleDateInput } from '../components/FlexibleDateInput';
 import { JobSeekerShell } from '../components/JobSeekerShell';
 import {
   calculateProfileCompleteness,
@@ -651,37 +650,8 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
       onNavigateToLanding={onNavigateToLanding}
       onLogout={onLogout}
     >
-      {/* Top Quick Navigation & Edit/Save Action Bar */}
-      <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={() => onNavigate('overview')}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 shadow-sm transition-colors hover:border-slate-300 hover:bg-slate-50"
-          >
-            <ArrowLeft className="h-3.5 w-3.5" />
-            Back to Dashboard
-          </button>
-
-          <button
-            type="button"
-            onClick={() => onNavigate('cv')}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 shadow-sm transition-colors hover:border-indigo-200 hover:bg-indigo-50/50 hover:text-indigo-700"
-          >
-            <FileText className="h-3.5 w-3.5 text-indigo-600" />
-            My CV
-          </button>
-
-          <button
-            type="button"
-            onClick={() => onNavigate('recommended-jobs')}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 shadow-sm transition-colors hover:border-indigo-200 hover:bg-indigo-50/50 hover:text-indigo-700"
-          >
-            <Sparkles className="h-3.5 w-3.5 text-indigo-600" />
-            Recommended Jobs
-          </button>
-        </div>
-
+      {/* Top Edit/Save Action Bar */}
+      <div className="flex items-center justify-end gap-2.5">
         <div className="flex items-center gap-2.5">
           {isEditing ? (
             <>
@@ -925,15 +895,6 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
               </div>
             </div>
 
-            {!isEditing && (
-              <button
-                type="button"
-                onClick={() => handleStartEditing('section-personal')}
-                className="text-xs font-semibold text-indigo-600 hover:text-indigo-800"
-              >
-                Edit
-              </button>
-            )}
           </div>
 
           {/* Avatar Row */}
@@ -1196,15 +1157,6 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
               </div>
             </div>
 
-            {!isEditing && (
-              <button
-                type="button"
-                onClick={() => handleStartEditing('section-professional')}
-                className="text-xs font-semibold text-indigo-600 hover:text-indigo-800"
-              >
-                Edit
-              </button>
-            )}
           </div>
 
           {!isEditing ? (
@@ -1470,7 +1422,7 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
               </div>
             </div>
 
-            {isEditing ? (
+            {isEditing && (
               <button
                 type="button"
                 onClick={handleAddEducation}
@@ -1478,14 +1430,6 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
               >
                 <Plus className="h-3.5 w-3.5" />
                 Add Education
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={() => handleStartEditing('section-education')}
-                className="text-xs font-semibold text-indigo-600 hover:text-indigo-800"
-              >
-                Edit
               </button>
             )}
           </div>
@@ -1688,7 +1632,7 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
               </div>
             </div>
 
-            {isEditing ? (
+            {isEditing && (
               <button
                 type="button"
                 onClick={handleAddExperience}
@@ -1696,14 +1640,6 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
               >
                 <Plus className="h-3.5 w-3.5" />
                 Add Experience
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={() => handleStartEditing('section-experience')}
-                className="text-xs font-semibold text-indigo-600 hover:text-indigo-800"
-              >
-                Edit
               </button>
             )}
           </div>
@@ -1831,16 +1767,13 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
                       >
                         Start Date <span className="text-red-500">*</span>
                       </label>
-                      <input
+                      <FlexibleDateInput
                         id={`exp-start-${index}`}
-                        type="month"
                         value={exp.startDate}
-                        onChange={(e) =>
-                          handleUpdateExperience(
-                            index,
-                            'startDate',
-                            e.target.value
-                          )
+                        defaultMode="month"
+                        placeholder="e.g., 2022-01 or 2022"
+                        onChange={(val) =>
+                          handleUpdateExperience(index, 'startDate', val)
                         }
                         className={inputClass(
                           Boolean(errors[`experience.${index}.startDate`])
@@ -1863,17 +1796,15 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
                           <span className="text-red-500">*</span>
                         )}
                       </label>
-                      <input
+                      <FlexibleDateInput
                         id={`exp-end-${index}`}
-                        type="month"
                         value={exp.endDate}
                         disabled={exp.isCurrent}
-                        onChange={(e) =>
-                          handleUpdateExperience(
-                            index,
-                            'endDate',
-                            e.target.value
-                          )
+                        disabledDisplayValue="Present"
+                        defaultMode="month"
+                        placeholder="e.g., 2023-02 or 2023"
+                        onChange={(val) =>
+                          handleUpdateExperience(index, 'endDate', val)
                         }
                         className={inputClass(
                           Boolean(errors[`experience.${index}.endDate`])
@@ -1965,15 +1896,6 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
               </div>
             </div>
 
-            {!isEditing && (
-              <button
-                type="button"
-                onClick={() => handleStartEditing('section-skills')}
-                className="text-xs font-semibold text-indigo-600 hover:text-indigo-800"
-              >
-                Edit
-              </button>
-            )}
           </div>
 
           <div className="mt-5">
@@ -2095,7 +2017,7 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
               </div>
             </div>
 
-            {isEditing ? (
+            {isEditing && (
               <button
                 type="button"
                 onClick={handleAddCertification}
@@ -2103,14 +2025,6 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
               >
                 <Plus className="h-3.5 w-3.5" />
                 Add Certification
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={() => handleStartEditing('section-certifications')}
-                className="text-xs font-semibold text-indigo-600 hover:text-indigo-800"
-              >
-                Edit
               </button>
             )}
           </div>
@@ -2245,16 +2159,13 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
                       >
                         Issue Date <span className="text-red-500">*</span>
                       </label>
-                      <input
+                      <FlexibleDateInput
                         id={`cert-date-${index}`}
-                        type="month"
                         value={cert.issueDate}
-                        onChange={(e) =>
-                          handleUpdateCertification(
-                            index,
-                            'issueDate',
-                            e.target.value
-                          )
+                        defaultMode="text"
+                        placeholder="e.g., 2023 or 2023-05"
+                        onChange={(val) =>
+                          handleUpdateCertification(index, 'issueDate', val)
                         }
                         className={inputClass(
                           Boolean(errors[`certifications.${index}.issueDate`])
@@ -2298,15 +2209,6 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
               </div>
             </div>
 
-            {!isEditing && (
-              <button
-                type="button"
-                onClick={() => handleStartEditing('section-preferences')}
-                className="text-xs font-semibold text-indigo-600 hover:text-indigo-800"
-              >
-                Edit
-              </button>
-            )}
           </div>
 
           {!isEditing ? (

@@ -284,6 +284,13 @@ export async function saveJobSeekerProfile(
   }
 
   const profileId = await ensureJobSeekerProfileId(userId, tx);
+  const existingProfileRow = await tx.job_seeker_profiles.findUnique({
+    where: { profile_id: profileId },
+    select: { professional_summary: true },
+  });
+  const existingMeta = parseProfileSummaryMetadata(
+    existingProfileRow?.professional_summary
+  );
 
   await tx.users.update({
     where: { user_id: userId },
@@ -306,6 +313,7 @@ export async function saveJobSeekerProfile(
     preferredField: input.preferences.preferredField.trim(),
     preferredEmploymentType: input.preferences.preferredEmploymentType.trim(),
     expectedSalary: input.preferences.expectedSalary.trim(),
+    notificationPreferences: existingMeta.notificationPreferences,
   });
 
   await tx.job_seeker_profiles.update({

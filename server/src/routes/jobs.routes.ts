@@ -3,6 +3,7 @@ import {
   getJobDetails,
   getSavedJobs,
   listJobs,
+  listRecommendedJobs,
   toggleSaveJob,
 } from '../controllers/jobs.controller.js';
 import {
@@ -16,6 +17,7 @@ import { vacancyIdParamSchema } from '../validators/jobs.validator.js';
 const router = Router();
 
 router.get('/', requireAuth, requireJobSeeker, listJobs);
+router.get('/recommended', requireAuth, requireJobSeeker, listRecommendedJobs);
 router.get('/saved', requireAuth, requireJobSeeker, getSavedJobs);
 router.get(
   '/:id',

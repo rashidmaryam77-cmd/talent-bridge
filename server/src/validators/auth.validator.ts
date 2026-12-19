@@ -145,9 +145,65 @@ export const changePasswordSchema = z.object({
     }),
 });
 
+export const deleteAccountSchema = z.object({
+  body: z.object({
+    confirmation: z.literal('DELETE', {
+      errorMap: () => ({
+        message: 'Type DELETE to confirm permanent account deletion.',
+      }),
+    }),
+    currentPassword: z.string().max(128).optional().default(''),
+  }),
+});
+
+export const forgotPasswordSchema = z.object({
+  body: z.object({
+    email: z
+      .string()
+      .trim()
+      .email('Please enter a valid email address.')
+      .max(254, 'Email address is too long.'),
+  }),
+});
+
+export const verifyResetTokenSchema = z.object({
+  query: z.object({
+    token: z
+      .string()
+      .trim()
+      .min(16, 'Reset token is invalid.')
+      .max(256, 'Reset token is invalid.'),
+  }),
+});
+
+export const resetPasswordSchema = z.object({
+  body: z
+    .object({
+      token: z
+        .string()
+        .trim()
+        .min(16, 'Reset token is invalid.')
+        .max(256, 'Reset token is invalid.'),
+      newPassword: z
+        .string()
+        .min(8, 'New password must be at least 8 characters long.')
+        .max(128, 'New password is too long.'),
+      confirmNewPassword: z
+        .string()
+        .min(1, 'Please confirm your new password.'),
+    })
+    .refine((data) => data.newPassword === data.confirmNewPassword, {
+      path: ['confirmNewPassword'],
+      message: 'New passwords do not match.',
+    }),
+});
+
 export type RegisterInput = z.infer<typeof registerSchema>['body'];
 export type AdminRegisterInput = z.infer<typeof adminRegisterSchema>['body'];
 export type LoginInput = z.infer<typeof loginSchema>['body'];
 export type GoogleAuthInput = z.infer<typeof googleAuthSchema>['body'];
 export type GoogleOnboardingInput = z.infer<typeof googleOnboardingSchema>['body'];
 export type ChangePasswordInput = z.infer<typeof changePasswordSchema>['body'];
+export type DeleteAccountInput = z.infer<typeof deleteAccountSchema>['body'];
+export type ForgotPasswordInput = z.infer<typeof forgotPasswordSchema>['body'];
+export type ResetPasswordInput = z.infer<typeof resetPasswordSchema>['body'];

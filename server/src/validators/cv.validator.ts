@@ -25,6 +25,8 @@ export const uploadCvSchema = z.object({
       .max(8_000_000, 'Encoded CV payload exceeds allowed limit.')
       .optional(),
     isSamplePrototypeFile: z.boolean().optional().default(false),
+    extractionMode: z.enum(['local', 'gemini']).optional().default('local'),
+    geminiConsent: z.boolean().optional().default(false),
   }),
 });
 

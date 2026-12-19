@@ -17,7 +17,6 @@ import { GoogleAuthSection } from '../components/GoogleAuthSection';
 import { ApiError } from '../services/api';
 import { loginUser } from '../services/authService';
 import { AuthenticatedUser } from '../types/auth';
-import { PlaceholderAction } from '../types/landing';
 
 interface LoginPageProps {
   onBackToHome: () => void;
@@ -26,10 +25,11 @@ interface LoginPageProps {
     email?: string;
     notice?: string;
   }) => void;
+  onNavigateToForgotPassword?: () => void;
   onLoginSuccess: (user: AuthenticatedUser, rememberMe: boolean) => void;
   onGoogleOnboarding?: (user: AuthenticatedUser) => void;
-  onOpenPlaceholder: (action: PlaceholderAction) => void;
   redirectNotice?: string | null;
+  successNotice?: string | null;
 }
 
 interface LoginFormErrors {
@@ -45,10 +45,11 @@ const REMEMBERED_EMAIL_STORAGE_KEY = 'talentbridge_remembered_email';
 export const LoginPage: React.FC<LoginPageProps> = ({
   onBackToHome,
   onNavigateToRegister,
+  onNavigateToForgotPassword,
   onLoginSuccess,
   onGoogleOnboarding,
-  onOpenPlaceholder,
   redirectNotice,
+  successNotice,
 }) => {
   const [email, setEmail] = useState<string>(() => {
     try {
@@ -162,15 +163,25 @@ export const LoginPage: React.FC<LoginPageProps> = ({
     }
   };
 
-  const handleForgotPassword = () => {
-    onOpenPlaceholder({
-      title: 'Forgot Password',
-      subtitle: 'Temporary Prototype Placeholder',
-      targetScreen: '/forgot-password',
-      description:
-        'Password recovery and email reset verification are not yet available. Please contact your administrator for help accessing your account.',
-      closeLabel: 'Back to Login',
-    });
+  const handleForgotPassword = (
+    event: React.MouseEvent<HTMLAnchorElement>
+  ) => {
+    if (
+      event.metaKey ||
+      event.ctrlKey ||
+      event.shiftKey ||
+      event.altKey ||
+      event.button !== 0
+    ) {
+      return;
+    }
+    event.preventDefault();
+    if (typeof onNavigateToForgotPassword === 'function') {
+      onNavigateToForgotPassword();
+    } else {
+      window.history.pushState(null, '', '/forgot-password');
+      window.dispatchEvent(new PopStateEvent('popstate'));
+    }
   };
 
   const inputBaseClass = (hasError: boolean) =>
@@ -283,6 +294,17 @@ export const LoginPage: React.FC<LoginPageProps> = ({
 
         {/* Centered Login Card */}
         <div className="relative z-10 mx-auto my-auto w-full max-w-md py-4 lg:py-8">
+          {/* Password reset / account success notice */}
+          {successNotice && !authenticatedUser && (
+            <div
+              role="status"
+              className="mb-4 flex items-start gap-2.5 rounded-2xl border border-emerald-200 bg-emerald-50/90 px-4 py-3 text-xs leading-relaxed text-emerald-900 shadow-sm"
+            >
+              <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
+              <span>{successNotice}</span>
+            </div>
+          )}
+
           {/* Route protection notice (if redirected from protected dashboard route) */}
           {redirectNotice && !authenticatedUser && (
             <div
@@ -468,13 +490,13 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                   <span>Remember me</span>
                 </label>
 
-                <button
-                  type="button"
+                <a
+                  href="/forgot-password"
                   onClick={handleForgotPassword}
-                  className="text-sm font-semibold text-indigo-600 transition-colors hover:text-indigo-800 focus:outline-none focus:underline"
+                  className="cursor-pointer text-sm font-semibold text-indigo-600 transition-colors hover:text-indigo-800 hover:underline focus:outline-none focus:underline"
                 >
                   Forgot Password?
-                </button>
+                </a>
               </div>
 
               {/* Submit Button */}

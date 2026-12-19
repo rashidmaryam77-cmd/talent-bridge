@@ -12,4 +12,5 @@ export interface AuthenticatedUser {
   targetRoute: string;
   status?: string;
   createdAt?: string;
+  hasPassword?: boolean;
 }

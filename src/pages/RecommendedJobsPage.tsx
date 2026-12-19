@@ -2,7 +2,6 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
   AlertTriangle,
-  ArrowLeft,
   ArrowRight,
   Award,
   Banknote,
@@ -14,16 +13,20 @@ import {
   Check,
   CheckCircle2,
   Clock,
+  FileCheck2,
+  FileText,
   Filter,
+  GraduationCap,
   Info,
   Loader2,
   MapPin,
+  RefreshCw,
   RotateCcw,
   Search,
   ShieldCheck,
   SlidersHorizontal,
   Sparkles,
-  User,
+  Upload,
   X,
 } from 'lucide-react';
 import { JobSeekerShell } from '../components/JobSeekerShell';
@@ -34,6 +37,7 @@ import {
   loadStoredJobFilters,
   saveStoredJobFilters,
 } from '../data/jobListingsData';
+import { RecommendedCvSummary } from '../services/jobsService';
 import { AuthenticatedUser } from '../types/auth';
 import {
   JobEmploymentType,
@@ -50,6 +54,14 @@ interface RecommendedJobsPageProps {
   profile: JobSeekerProfile;
   jobListings: RecommendedJobItem[];
   ineligibleJobs?: RecommendedJobItem[];
+  recommendedJobs?: RecommendedJobItem[];
+  hasUploadedCv?: boolean;
+  recommendedCvStatus?: 'NONE' | 'EXTRACTED' | 'CONFIRMED' | 'EXTRACTION_FAILED';
+  recommendedCvSummary?: RecommendedCvSummary | null;
+  recommendationsLoading?: boolean;
+  recommendationsError?: string | null;
+  recommendationsMessage?: string | null;
+  onRefreshRecommendations?: () => void;
   savedJobIds: string[];
   appliedJobIds?: string[];
   applicationsCount?: number;
@@ -144,6 +156,14 @@ export const RecommendedJobsPage: React.FC<RecommendedJobsPageProps> = ({
   profile,
   jobListings,
   ineligibleJobs = [],
+  recommendedJobs = [],
+  hasUploadedCv = false,
+  recommendedCvStatus = 'NONE',
+  recommendedCvSummary = null,
+  recommendationsLoading = false,
+  recommendationsError = null,
+  recommendationsMessage = null,
+  onRefreshRecommendations,
   savedJobIds,
   appliedJobIds = [],
   applicationsCount,
@@ -155,6 +175,10 @@ export const RecommendedJobsPage: React.FC<RecommendedJobsPageProps> = ({
   onNavigateToLanding,
   onLogout,
 }) => {
+  const isRecommendedView = activeRoute === 'recommended-jobs';
+  const [recommendedSortBy, setRecommendedSortBy] = useState<'relevance' | 'newest'>('relevance');
+  const [recommendedOnlySaved, setRecommendedOnlySaved] = useState(false);
+
   const [filters, setFilters] = useState<JobSearchFilters>(() => {
     const stored = loadStoredJobFilters(user.userId);
     if (initialSearchQuery && initialSearchQuery.trim()) {
@@ -340,6 +364,22 @@ export const RecommendedJobsPage: React.FC<RecommendedJobsPageProps> = ({
 
     return sorted;
   }, [filters, savedJobIds, profile, jobListings]);
+
+  const displayedRecommendedJobs = useMemo(() => {
+    const base = recommendedOnlySaved
+      ? recommendedJobs.filter((job) => savedJobIds.includes(job.id))
+      : recommendedJobs;
+
+    if (recommendedSortBy === 'newest') {
+      return [...base].sort((a, b) => a.postedDaysAgo - b.postedDaysAgo);
+    }
+    return base;
+  }, [recommendedJobs, recommendedOnlySaved, recommendedSortBy, savedJobIds]);
+
+  const savedRecommendedCount = useMemo(
+    () => recommendedJobs.filter((job) => savedJobIds.includes(job.id)).length,
+    [recommendedJobs, savedJobIds]
+  );
 
   const filteredIneligibleJobs = useMemo(() => {
     const kw = filters.keyword.trim().toLowerCase();
@@ -692,6 +732,203 @@ export const RecommendedJobsPage: React.FC<RecommendedJobsPageProps> = ({
     </div>
   );
 
+  const renderJobCard = (job: RecommendedJobItem) => {
+    const isSaved = savedJobIds.includes(job.id);
+    const { badge } = getMatchTheme(job.matchScore);
+
+    return (
+      <article
+        key={job.id}
+        className="rounded-2xl border border-slate-200/90 bg-white p-5 shadow-soft transition-all hover:border-indigo-200 hover:shadow-elevated sm:p-6"
+      >
+        {/* Card Header: Logo, Title/Org, Match Ring */}
+        <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-start">
+          <div className="flex items-start gap-3.5 min-w-0">
+            {/* Organization Logo Placeholder */}
+            <div
+              className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br ${job.logoAccent} font-display text-xs font-extrabold tracking-wider text-white shadow-sm`}
+              aria-hidden="true"
+            >
+              {job.organizationCode}
+            </div>
+
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <span
+                  className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 font-mono text-[11px] font-semibold ring-1 ${badge}`}
+                >
+                  <Sparkles className="h-3 w-3" />
+                  {job.matchScore}% Match
+                </span>
+                <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700 ring-1 ring-emerald-200">
+                  <CheckCircle2 className="h-3 w-3" />
+                  Eligible ({job.matchExplanation.eligibilityStatus})
+                </span>
+                <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-medium text-slate-600">
+                  {job.professionalField}
+                </span>
+              </div>
+
+              <h3 className="mt-1.5 font-display text-lg font-extrabold text-slate-900 sm:text-xl">
+                {job.title}
+              </h3>
+
+              <p className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm font-semibold text-slate-700">
+                <span className="inline-flex items-center gap-1.5">
+                  <Building2 className="h-3.5 w-3.5 text-slate-400" />
+                  {job.organization}
+                </span>
+                <span className="text-slate-300" aria-hidden="true">
+                  •
+                </span>
+                <span className="inline-flex items-center gap-1 text-xs font-medium text-slate-500">
+                  <Calendar className="h-3.5 w-3.5 text-slate-400" />
+                  Posted {job.postedDate} ({job.postedAgo})
+                </span>
+              </p>
+            </div>
+          </div>
+
+          <div className="hidden sm:block">
+            <CompactMatchRing score={job.matchScore} />
+          </div>
+        </div>
+
+        {/* Metadata Grid */}
+        <div className="mt-4 flex flex-wrap items-center gap-2 text-xs text-slate-600">
+          <span className="inline-flex items-center gap-1.5 rounded-lg bg-slate-50 px-2.5 py-1 font-medium text-slate-700 ring-1 ring-slate-200/70">
+            <MapPin className="h-3.5 w-3.5 text-slate-400" />
+            {job.location} ({job.workModel})
+          </span>
+          <span className="inline-flex items-center gap-1.5 rounded-lg bg-slate-50 px-2.5 py-1 font-medium text-slate-700 ring-1 ring-slate-200/70">
+            <Briefcase className="h-3.5 w-3.5 text-slate-400" />
+            {job.employmentType}
+          </span>
+          <span className="inline-flex items-center gap-1.5 rounded-lg bg-slate-50 px-2.5 py-1 font-medium text-slate-700 ring-1 ring-slate-200/70">
+            <Clock className="h-3.5 w-3.5 text-slate-400" />
+            {job.experienceRequirement}
+          </span>
+          {job.salaryRange && (
+            <span className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-50/70 px-2.5 py-1 font-semibold text-emerald-800 ring-1 ring-emerald-200/70">
+              <Banknote className="h-3.5 w-3.5 text-emerald-600" />
+              {job.salaryRange}
+            </span>
+          )}
+        </div>
+
+        {/* Short Description */}
+        <p className="mt-3.5 text-sm leading-relaxed text-slate-600">
+          {job.shortDescription}
+        </p>
+
+        {/* Matched & Missing Preferred Skills */}
+        {(job.matchedSkills.length > 0 || job.missingSkills.length > 0) && (
+          <div className="mt-4 space-y-2">
+            {job.matchedSkills.length > 0 && (
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="mr-1 text-[11px] font-bold tracking-wide text-slate-500 uppercase">
+                  Matched Skills:
+                </span>
+                {job.matchedSkills.map((skill) => (
+                  <span
+                    key={skill}
+                    className="inline-flex items-center gap-1 rounded-md bg-emerald-50/80 px-2 py-0.5 text-[11px] font-semibold text-emerald-800 ring-1 ring-emerald-200/70"
+                  >
+                    <Check className="h-3 w-3 text-emerald-600" />
+                    {skill}
+                  </span>
+                ))}
+              </div>
+            )}
+
+            {job.missingSkills.length > 0 && (
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="mr-1 text-[11px] font-bold tracking-wide text-slate-500 uppercase">
+                  Missing Preferred:
+                </span>
+                {job.missingSkills.map((skill) => (
+                  <span
+                    key={skill}
+                    className="inline-flex items-center gap-1 rounded-md bg-amber-50/80 px-2 py-0.5 text-[11px] font-semibold text-amber-900 ring-1 ring-amber-200/80"
+                  >
+                    <AlertCircle className="h-3 w-3 text-amber-600" />
+                    {skill}
+                  </span>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Action Bar */}
+        <div className="mt-5 flex flex-wrap items-center justify-between gap-2.5 border-t border-slate-100 pt-4">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <button
+              type="button"
+              onClick={() => onNavigate('job-details', { selectedJob: job })}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-indigo-600 to-blue-600 px-4 py-2.5 text-xs font-semibold text-white shadow-sm transition-all hover:from-indigo-700 hover:to-blue-700 hover:shadow-md focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-1"
+            >
+              View Details
+              <ArrowRight className="h-3.5 w-3.5" />
+            </button>
+
+            <button
+              type="button"
+              disabled={
+                appliedJobIds.includes(job.id) || applyingJobId === job.id
+              }
+              onClick={() => handleApplyDirect(job)}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2.5 text-xs font-semibold text-white shadow-sm transition-colors hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-60"
+            >
+              {applyingJobId === job.id ? (
+                <>
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  Applying...
+                </>
+              ) : appliedJobIds.includes(job.id) ? (
+                'Application Submitted'
+              ) : (
+                'Apply Now'
+              )}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setExplanationJob(job)}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50/60 px-3.5 py-2.5 text-xs font-semibold text-indigo-700 transition-colors hover:bg-indigo-100 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+            >
+              <Info className="h-3.5 w-3.5" />
+              View Match Explanation
+            </button>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => handleSaveClick(job)}
+            aria-pressed={isSaved}
+            className={`inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2.5 text-xs font-semibold transition-colors focus:outline-none focus:ring-2 focus:ring-indigo-500 ${
+              isSaved
+                ? 'border-indigo-300 bg-indigo-50 text-indigo-700 hover:bg-indigo-100'
+                : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300 hover:bg-slate-50'
+            }`}
+          >
+            {isSaved ? (
+              <>
+                <BookmarkCheck className="h-3.5 w-3.5 text-indigo-600" />
+                Saved
+              </>
+            ) : (
+              <>
+                <Bookmark className="h-3.5 w-3.5 text-slate-500" />
+                Save Job
+              </>
+            )}
+          </button>
+        </div>
+      </article>
+    );
+  };
+
   return (
     <JobSeekerShell
       activeRoute={activeRoute}
@@ -700,60 +937,22 @@ export const RecommendedJobsPage: React.FC<RecommendedJobsPageProps> = ({
       headerTitle={
         activeRoute === 'find-jobs' ? 'Find Jobs' : 'Recommended Jobs'
       }
-      headerSubtitle="Discover vacancies with deterministic eligibility checks and matching evidence"
-      recommendedJobsCount={jobListings.length}
+      headerSubtitle={
+        isRecommendedView
+          ? 'Personalized job recommendations matched to your uploaded CV'
+          : 'Discover vacancies with deterministic eligibility checks and matching evidence'
+      }
+      recommendedJobsCount={hasUploadedCv ? recommendedJobs.length : 0}
       applicationsCount={applicationsCount}
-      searchQuery={keywordInput}
-      onSearchChange={(val) => {
-        setKeywordInput(val);
-        setFilters((prev) => ({ ...prev, keyword: val }));
-      }}
-      onSearchSubmit={(val) => {
-        setKeywordInput(val);
-        setFilters((prev) => ({ ...prev, keyword: val }));
-      }}
       onNavigate={onNavigate}
       onNavigateToLanding={onNavigateToLanding}
       onLogout={onLogout}
     >
-      {accessNotice && (
+      {accessNotice && !isRecommendedView && (
         <div role="status" className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-900">
           {accessNotice}
         </div>
       )}
-      {/* Quick Navigation Strip */}
-      <div className="flex flex-wrap items-center justify-between gap-2.5">
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={() => onNavigate('overview')}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 shadow-sm transition-colors hover:border-slate-300 hover:bg-slate-50"
-          >
-            <ArrowLeft className="h-3.5 w-3.5" />
-            Dashboard
-          </button>
-          <button
-            type="button"
-            onClick={() => onNavigate('profile')}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 shadow-sm transition-colors hover:border-indigo-200 hover:bg-indigo-50/50 hover:text-indigo-700"
-          >
-            <User className="h-3.5 w-3.5 text-indigo-600" />
-            My Profile
-          </button>
-          <button
-            type="button"
-            onClick={() => onNavigate('applications')}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 shadow-sm transition-colors hover:border-indigo-200 hover:bg-indigo-50/50 hover:text-indigo-700"
-          >
-            <Briefcase className="h-3.5 w-3.5 text-indigo-600" />
-            My Applications
-          </button>
-        </div>
-
-        <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-50 px-3 py-1 text-xs font-semibold text-amber-800 ring-1 ring-amber-200">
-          Backend Matching Results
-        </span>
-      </div>
 
       {/* Save Feedback Toast */}
       {toastMessage && (
@@ -797,7 +996,369 @@ export const RecommendedJobsPage: React.FC<RecommendedJobsPageProps> = ({
         </div>
       )}
 
-      {/* TOP SECTION — HERO SEARCH BAR */}
+      {isRecommendedView ? (
+        /* ================================================================= */
+        /* PERSONALIZED CV-BASED RECOMMENDED JOBS VIEW                       */
+        /* ================================================================= */
+        recommendationsLoading ? (
+          <section
+            aria-live="polite"
+            className="rounded-3xl border border-slate-200/90 bg-white px-6 py-16 text-center shadow-elevated sm:px-10"
+          >
+            <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-indigo-50 text-indigo-600 ring-1 ring-indigo-200/70">
+              <Loader2 className="h-7 w-7 animate-spin" />
+            </div>
+            <h2 className="mt-5 font-display text-xl font-extrabold text-slate-900">
+              Finding jobs matched to your CV...
+            </h2>
+            <p className="mx-auto mt-1.5 max-w-md text-sm text-slate-600">
+              Evaluating your extracted skills, qualifications, experience, and
+              career background against open vacancies.
+            </p>
+          </section>
+        ) : recommendationsError ? (
+          <section
+            role="alert"
+            className="rounded-3xl border border-rose-200/90 bg-white px-6 py-12 text-center shadow-soft sm:px-10"
+          >
+            <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-rose-50 text-rose-600 ring-1 ring-rose-200">
+              <AlertCircle className="h-7 w-7" />
+            </div>
+            <h2 className="mt-4 font-display text-xl font-extrabold text-slate-900">
+              Unable to load CV recommendations
+            </h2>
+            <p className="mx-auto mt-1.5 max-w-md text-sm text-slate-600">
+              {recommendationsError}
+            </p>
+            {onRefreshRecommendations && (
+              <button
+                type="button"
+                onClick={onRefreshRecommendations}
+                className="mt-6 inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-indigo-600 to-blue-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition-all hover:from-indigo-700 hover:to-blue-700 hover:shadow-md"
+              >
+                <RefreshCw className="h-4 w-4" />
+                Try Again
+              </button>
+            )}
+          </section>
+        ) : !hasUploadedCv ? (
+          /* EMPTY STATE — NO CV UPLOADED */
+          <section
+            aria-labelledby="no-cv-recommendations-heading"
+            className="rounded-3xl border border-slate-200/90 bg-white px-6 py-12 text-center shadow-elevated sm:px-10 sm:py-16"
+          >
+            <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-gradient-to-br from-indigo-600 to-blue-600 text-white shadow-md">
+              <Sparkles className="h-8 w-8" />
+            </div>
+
+            <span className="mt-5 inline-flex items-center gap-1.5 rounded-full bg-indigo-50 px-3 py-1 text-xs font-semibold text-indigo-700 ring-1 ring-indigo-200/70">
+              <FileText className="h-3.5 w-3.5" />
+              CV Required for Personalized Matching
+            </span>
+
+            <h2
+              id="no-cv-recommendations-heading"
+              className="mt-4 font-display text-2xl font-extrabold tracking-tight text-slate-900 sm:text-3xl"
+            >
+              Get Jobs Matched to Your Profile
+            </h2>
+
+            <p className="mx-auto mt-3 max-w-xl text-sm leading-relaxed text-slate-600 sm:text-base">
+              Upload your CV so TalentBridge AI can identify your skills,
+              educational qualifications, work experience, projects, and career
+              interests to recommend opportunities tailored specifically to you.
+            </p>
+
+            <div className="mx-auto mt-7 grid max-w-2xl grid-cols-1 gap-3 text-left sm:grid-cols-3">
+              <div className="rounded-2xl border border-slate-200/80 bg-slate-50/70 p-4">
+                <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600 ring-1 ring-indigo-200/70">
+                  <Sparkles className="h-4 w-4" />
+                </div>
+                <p className="mt-2.5 font-display text-xs font-bold text-slate-900">
+                  Skills &amp; Expertise
+                </p>
+                <p className="mt-0.5 text-xs leading-relaxed text-slate-600">
+                  Matches technical and domain skills directly against job criteria.
+                </p>
+              </div>
+              <div className="rounded-2xl border border-slate-200/80 bg-slate-50/70 p-4">
+                <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-blue-50 text-blue-600 ring-1 ring-blue-200/70">
+                  <GraduationCap className="h-4 w-4" />
+                </div>
+                <p className="mt-2.5 font-display text-xs font-bold text-slate-900">
+                  Education &amp; Experience
+                </p>
+                <p className="mt-0.5 text-xs leading-relaxed text-slate-600">
+                  Evaluates degrees, certifications, roles, and career progression.
+                </p>
+              </div>
+              <div className="rounded-2xl border border-slate-200/80 bg-slate-50/70 p-4">
+                <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600 ring-1 ring-emerald-200/70">
+                  <CheckCircle2 className="h-4 w-4" />
+                </div>
+                <p className="mt-2.5 font-display text-xs font-bold text-slate-900">
+                  Explainable Relevance
+                </p>
+                <p className="mt-0.5 text-xs leading-relaxed text-slate-600">
+                  Ranks eligible jobs by match score with transparent evidence.
+                </p>
+              </div>
+            </div>
+
+            <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
+              <button
+                type="button"
+                onClick={() => onNavigate('cv')}
+                className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-indigo-600 to-blue-600 px-6 py-3 text-sm font-semibold text-white shadow-sm transition-all hover:from-indigo-700 hover:to-blue-700 hover:shadow-md focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2"
+              >
+                <Upload className="h-4 w-4" />
+                Upload Your CV
+                <ArrowRight className="h-4 w-4" />
+              </button>
+            </div>
+          </section>
+        ) : recommendedCvStatus === 'EXTRACTION_FAILED' ? (
+          /* EXTRACTION FAILED STATE */
+          <section
+            role="alert"
+            className="rounded-3xl border border-amber-200/90 bg-white px-6 py-12 text-center shadow-elevated sm:px-10"
+          >
+            <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-amber-50 text-amber-600 ring-1 ring-amber-200">
+              <AlertTriangle className="h-7 w-7" />
+            </div>
+            <h2 className="mt-4 font-display text-xl font-extrabold text-slate-900 sm:text-2xl">
+              CV Extraction Needs Attention
+            </h2>
+            <p className="mx-auto mt-2 max-w-lg text-sm leading-relaxed text-slate-600">
+              {recommendationsMessage ||
+                'We could not extract readable information from your uploaded CV. Please upload a valid PDF or DOCX document so we can generate personalized recommendations.'}
+            </p>
+            <button
+              type="button"
+              onClick={() => onNavigate('cv')}
+              className="mt-6 inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-indigo-600 to-blue-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition-all hover:from-indigo-700 hover:to-blue-700 hover:shadow-md"
+            >
+              <Upload className="h-4 w-4" />
+              Re-upload Your CV
+            </button>
+          </section>
+        ) : (
+          /* CV UPLOADED — PERSONALIZED RECOMMENDATIONS */
+          <div className="space-y-5">
+            {/* Personalized CV Recommendation Banner */}
+            <section
+              aria-labelledby="recommended-jobs-heading"
+              className="rounded-3xl border border-slate-200/90 bg-white p-5 shadow-elevated sm:p-7"
+            >
+              <div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-start">
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="inline-flex items-center gap-1.5 rounded-full bg-indigo-50 px-2.5 py-0.5 text-xs font-semibold text-indigo-700 ring-1 ring-indigo-200/70">
+                      <Sparkles className="h-3.5 w-3.5" />
+                      Personalized From Your CV
+                    </span>
+                    {recommendedCvSummary && (
+                      <span
+                        className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-semibold ring-1 ${
+                          recommendedCvSummary.extractionStatus === 'CONFIRMED'
+                            ? 'bg-emerald-50 text-emerald-700 ring-emerald-200'
+                            : 'bg-amber-50 text-amber-800 ring-amber-200'
+                        }`}
+                      >
+                        <FileCheck2 className="h-3 w-3" />
+                        {recommendedCvSummary.extractionStatus === 'CONFIRMED'
+                          ? 'Confirmed CV'
+                          : 'Extracted CV'}
+                      </span>
+                    )}
+                  </div>
+
+                  <h2
+                    id="recommended-jobs-heading"
+                    className="mt-2 font-display text-2xl font-extrabold tracking-tight text-slate-900 sm:text-3xl"
+                  >
+                    Jobs Recommended For You
+                  </h2>
+
+                  <p className="mt-1.5 text-xs leading-relaxed text-slate-600 sm:text-sm">
+                    Ranked by relevance using{' '}
+                    <strong className="text-slate-800">
+                      {recommendedCvSummary?.fileName || 'your uploaded CV'}
+                    </strong>{' '}
+                    ({recommendedCvSummary?.fileFormat || 'CV'} • uploaded{' '}
+                    {recommendedCvSummary?.uploadedAt || 'recently'}). Only
+                    eligible opportunities matching your extracted skills,
+                    qualifications, experience, and background appear here.
+                  </p>
+                </div>
+
+                <div className="flex shrink-0 flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => onNavigate('cv')}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 shadow-sm transition-colors hover:border-indigo-300 hover:bg-indigo-50/40 hover:text-indigo-700"
+                  >
+                    <RefreshCw className="h-3.5 w-3.5" />
+                    Replace / Update CV
+                  </button>
+                  {onRefreshRecommendations && (
+                    <button
+                      type="button"
+                      onClick={onRefreshRecommendations}
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50/60 px-3.5 py-2 text-xs font-semibold text-indigo-700 transition-colors hover:bg-indigo-100"
+                    >
+                      <Sparkles className="h-3.5 w-3.5" />
+                      Refresh Matches
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              {/* Active CV Signals Summary */}
+              {recommendedCvSummary && (
+                <div className="mt-5 rounded-2xl border border-slate-200/80 bg-slate-50/70 p-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <span className="font-bold tracking-wide text-slate-500 uppercase">
+                      CV Signals Used For Matching
+                    </span>
+                    <span className="font-mono text-[11px] font-semibold text-slate-600">
+                      {recommendedCvSummary.extractedSkills.length} skills •{' '}
+                      {recommendedCvSummary.educationCount} education •{' '}
+                      {recommendedCvSummary.experienceCount} experience •{' '}
+                      {recommendedCvSummary.certificationsCount} certifications
+                    </span>
+                  </div>
+
+                  {recommendedCvSummary.extractedSkills.length > 0 && (
+                    <div className="mt-2.5 flex flex-wrap gap-1.5">
+                      {recommendedCvSummary.extractedSkills.map((skill) => (
+                        <span
+                          key={skill}
+                          className="inline-flex items-center rounded-md bg-white px-2.5 py-1 text-[11px] font-semibold text-indigo-700 shadow-sm ring-1 ring-indigo-200/70"
+                        >
+                          {skill}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* View Tabs & Sort Bar */}
+              <div className="mt-5 flex flex-col justify-between gap-3 border-t border-slate-100 pt-4 sm:flex-row sm:items-center">
+                <div className="inline-flex shrink-0 self-start rounded-xl border border-slate-200 bg-slate-50 p-1">
+                  <button
+                    type="button"
+                    onClick={() => setRecommendedOnlySaved(false)}
+                    className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
+                      !recommendedOnlySaved
+                        ? 'bg-white text-indigo-700 shadow-sm'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    Recommended ({recommendedJobs.length})
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setRecommendedOnlySaved(true)}
+                    className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
+                      recommendedOnlySaved
+                        ? 'bg-white text-indigo-700 shadow-sm'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    Saved ({savedRecommendedCount})
+                  </button>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <label
+                    htmlFor="recommended-sort-select"
+                    className="text-xs font-semibold text-slate-500"
+                  >
+                    Sort by:
+                  </label>
+                  <select
+                    id="recommended-sort-select"
+                    value={recommendedSortBy}
+                    onChange={(e) =>
+                      setRecommendedSortBy(
+                        e.target.value as 'relevance' | 'newest'
+                      )
+                    }
+                    className="rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-800 shadow-sm focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-100"
+                  >
+                    <option value="relevance">Best Match (Highest First)</option>
+                    <option value="newest">Most Recent</option>
+                  </select>
+                </div>
+              </div>
+            </section>
+
+            {/* Recommended Job Cards or No-Match Empty State */}
+            {displayedRecommendedJobs.length === 0 ? (
+              <section className="rounded-3xl border border-slate-200/90 bg-white p-10 text-center shadow-soft">
+                <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-slate-100 text-slate-500">
+                  {recommendedOnlySaved ? (
+                    <Bookmark className="h-6 w-6" />
+                  ) : (
+                    <Sparkles className="h-6 w-6" />
+                  )}
+                </div>
+                <h3 className="mt-4 font-display text-lg font-bold text-slate-900">
+                  {recommendedOnlySaved
+                    ? 'No saved recommended jobs yet'
+                    : 'No suitable matching jobs found right now'}
+                </h3>
+                <p className="mx-auto mt-1.5 max-w-md text-sm text-slate-600">
+                  {recommendedOnlySaved
+                    ? 'Bookmark any recommended opportunity to keep track of it here.'
+                    : 'None of the currently open vacancies match the skills, qualifications, and experience extracted from your uploaded CV. You can update your CV or browse all open roles in Find Jobs.'}
+                </p>
+                <div className="mt-5 flex flex-wrap items-center justify-center gap-3">
+                  {recommendedOnlySaved ? (
+                    <button
+                      type="button"
+                      onClick={() => setRecommendedOnlySaved(false)}
+                      className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-indigo-600 to-blue-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition-all hover:from-indigo-700 hover:to-blue-700 hover:shadow-md"
+                    >
+                      View All Recommendations
+                    </button>
+                  ) : (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => onNavigate('cv')}
+                        className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-indigo-600 to-blue-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition-all hover:from-indigo-700 hover:to-blue-700 hover:shadow-md"
+                      >
+                        <Upload className="h-4 w-4" />
+                        Update / Replace CV
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onNavigate('find-jobs')}
+                        className="inline-flex items-center gap-2 rounded-xl border border-slate-300 bg-white px-5 py-2.5 text-sm font-semibold text-slate-700 shadow-sm transition-colors hover:bg-slate-50"
+                      >
+                        <Search className="h-4 w-4" />
+                        Explore Find Jobs
+                      </button>
+                    </>
+                  )}
+                </div>
+              </section>
+            ) : (
+              <section
+                aria-label="CV-matched job recommendations"
+                className="space-y-4"
+              >
+                {displayedRecommendedJobs.map((job) => renderJobCard(job))}
+              </section>
+            )}
+          </div>
+        )
+      ) : (
+        <>
+          {/* TOP SECTION — HERO SEARCH BAR */}
       <section
         aria-labelledby="jobs-search-heading"
         className="rounded-3xl border border-slate-200/90 bg-white p-5 shadow-elevated sm:p-7"
@@ -1056,204 +1617,7 @@ export const RecommendedJobsPage: React.FC<RecommendedJobsPageProps> = ({
           ) : (
             /* JOB CARDS LIST */
             <div className="space-y-4">
-              {filteredAndSortedJobs.map((job) => {
-                const isSaved = savedJobIds.includes(job.id);
-                const { badge } = getMatchTheme(job.matchScore);
-
-                return (
-                  <article
-                    key={job.id}
-                    className="rounded-2xl border border-slate-200/90 bg-white p-5 shadow-soft transition-all hover:border-indigo-200 hover:shadow-elevated sm:p-6"
-                  >
-                    {/* Card Header: Logo, Title/Org, Match Ring */}
-                    <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-start">
-                      <div className="flex items-start gap-3.5 min-w-0">
-                        {/* Organization Logo Placeholder */}
-                        <div
-                          className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br ${job.logoAccent} font-display text-xs font-extrabold tracking-wider text-white shadow-sm`}
-                          aria-hidden="true"
-                        >
-                          {job.organizationCode}
-                        </div>
-
-                        <div className="min-w-0">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <span
-                              className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 font-mono text-[11px] font-semibold ring-1 ${badge}`}
-                            >
-                              <Sparkles className="h-3 w-3" />
-                              {job.matchScore}% Match
-                            </span>
-                            <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700 ring-1 ring-emerald-200">
-                              <CheckCircle2 className="h-3 w-3" />
-                              Eligible ({job.matchExplanation.eligibilityStatus})
-                            </span>
-                            <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-medium text-slate-600">
-                              {job.professionalField}
-                            </span>
-                          </div>
-
-                          <h3 className="mt-1.5 font-display text-lg font-extrabold text-slate-900 sm:text-xl">
-                            {job.title}
-                          </h3>
-
-                          <p className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm font-semibold text-slate-700">
-                            <span className="inline-flex items-center gap-1.5">
-                              <Building2 className="h-3.5 w-3.5 text-slate-400" />
-                              {job.organization}
-                            </span>
-                            <span
-                              className="text-slate-300"
-                              aria-hidden="true"
-                            >
-                              •
-                            </span>
-                            <span className="inline-flex items-center gap-1 text-xs font-medium text-slate-500">
-                              <Calendar className="h-3.5 w-3.5 text-slate-400" />
-                              Posted {job.postedDate} ({job.postedAgo})
-                            </span>
-                          </p>
-                        </div>
-                      </div>
-
-                      <div className="hidden sm:block">
-                        <CompactMatchRing score={job.matchScore} />
-                      </div>
-                    </div>
-
-                    {/* Metadata Grid */}
-                    <div className="mt-4 flex flex-wrap items-center gap-2 text-xs text-slate-600">
-                      <span className="inline-flex items-center gap-1.5 rounded-lg bg-slate-50 px-2.5 py-1 font-medium text-slate-700 ring-1 ring-slate-200/70">
-                        <MapPin className="h-3.5 w-3.5 text-slate-400" />
-                        {job.location} ({job.workModel})
-                      </span>
-                      <span className="inline-flex items-center gap-1.5 rounded-lg bg-slate-50 px-2.5 py-1 font-medium text-slate-700 ring-1 ring-slate-200/70">
-                        <Briefcase className="h-3.5 w-3.5 text-slate-400" />
-                        {job.employmentType}
-                      </span>
-                      <span className="inline-flex items-center gap-1.5 rounded-lg bg-slate-50 px-2.5 py-1 font-medium text-slate-700 ring-1 ring-slate-200/70">
-                        <Clock className="h-3.5 w-3.5 text-slate-400" />
-                        {job.experienceRequirement}
-                      </span>
-                      {job.salaryRange && (
-                        <span className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-50/70 px-2.5 py-1 font-semibold text-emerald-800 ring-1 ring-emerald-200/70">
-                          <Banknote className="h-3.5 w-3.5 text-emerald-600" />
-                          {job.salaryRange}
-                        </span>
-                      )}
-                    </div>
-
-                    {/* Short Description */}
-                    <p className="mt-3.5 text-sm leading-relaxed text-slate-600">
-                      {job.shortDescription}
-                    </p>
-
-                    {/* Matched & Missing Preferred Skills */}
-                    <div className="mt-4 space-y-2">
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <span className="mr-1 text-[11px] font-bold tracking-wide text-slate-500 uppercase">
-                          Matched Skills:
-                        </span>
-                        {job.matchedSkills.map((skill) => (
-                          <span
-                            key={skill}
-                            className="inline-flex items-center gap-1 rounded-md bg-emerald-50/80 px-2 py-0.5 text-[11px] font-semibold text-emerald-800 ring-1 ring-emerald-200/70"
-                          >
-                            <Check className="h-3 w-3 text-emerald-600" />
-                            {skill}
-                          </span>
-                        ))}
-                      </div>
-
-                      {job.missingSkills.length > 0 && (
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <span className="mr-1 text-[11px] font-bold tracking-wide text-slate-500 uppercase">
-                            Missing Preferred:
-                          </span>
-                          {job.missingSkills.map((skill) => (
-                            <span
-                              key={skill}
-                              className="inline-flex items-center gap-1 rounded-md bg-amber-50/80 px-2 py-0.5 text-[11px] font-semibold text-amber-900 ring-1 ring-amber-200/80"
-                            >
-                              <AlertCircle className="h-3 w-3 text-amber-600" />
-                              {skill}
-                            </span>
-                          ))}
-                        </div>
-                      )}
-                    </div>
-
-                    {/* Action Bar */}
-                    <div className="mt-5 flex flex-wrap items-center justify-between gap-2.5 border-t border-slate-100 pt-4">
-                      <div className="flex flex-wrap items-center gap-2.5">
-                        <button
-                          type="button"
-                          onClick={() =>
-                            onNavigate('job-details', { selectedJob: job })
-                          }
-                          className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-indigo-600 to-blue-600 px-4 py-2.5 text-xs font-semibold text-white shadow-sm transition-all hover:from-indigo-700 hover:to-blue-700 hover:shadow-md focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-1"
-                        >
-                          View Details
-                          <ArrowRight className="h-3.5 w-3.5" />
-                        </button>
-
-                        <button
-                          type="button"
-                          disabled={
-                            appliedJobIds.includes(job.id) ||
-                            applyingJobId === job.id
-                          }
-                          onClick={() => handleApplyDirect(job)}
-                          className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2.5 text-xs font-semibold text-white shadow-sm transition-colors hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-60"
-                        >
-                          {applyingJobId === job.id ? (
-                            <>
-                              <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                              Applying...
-                            </>
-                          ) : appliedJobIds.includes(job.id) ? (
-                            'Application Submitted'
-                          ) : (
-                            'Apply Now'
-                          )}
-                        </button>
-
-                        <button
-                          type="button"
-                          onClick={() => setExplanationJob(job)}
-                          className="inline-flex items-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50/60 px-3.5 py-2.5 text-xs font-semibold text-indigo-700 transition-colors hover:bg-indigo-100 focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                        >
-                          <Info className="h-3.5 w-3.5" />
-                          View Match Explanation
-                        </button>
-                      </div>
-
-                      <button
-                        type="button"
-                        onClick={() => handleSaveClick(job)}
-                        aria-pressed={isSaved}
-                        className={`inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2.5 text-xs font-semibold transition-colors focus:outline-none focus:ring-2 focus:ring-indigo-500 ${
-                          isSaved
-                            ? 'border-indigo-300 bg-indigo-50 text-indigo-700 hover:bg-indigo-100'
-                            : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300 hover:bg-slate-50'
-                        }`}
-                      >
-                        {isSaved ? (
-                          <>
-                            <BookmarkCheck className="h-3.5 w-3.5 text-indigo-600" />
-                            Saved
-                          </>
-                        ) : (
-                          <>
-                            <Bookmark className="h-3.5 w-3.5 text-slate-500" />
-                            Save Job
-                          </>
-                        )}
-                      </button>
-                    </div>
-                  </article>
-                );
-              })}
+              {filteredAndSortedJobs.map((job) => renderJobCard(job))}
             </div>
           )}
 
@@ -1394,6 +1758,8 @@ export const RecommendedJobsPage: React.FC<RecommendedJobsPageProps> = ({
           )}
         </section>
       </div>
+        </>
+      )}
 
       {/* INTERACTIVE MATCH EXPLANATION MODAL */}
       {explanationJob && (

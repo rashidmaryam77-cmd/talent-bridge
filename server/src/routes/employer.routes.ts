@@ -5,9 +5,11 @@ import {
   getApplicationDetails,
   getOrganization,
   getOverview,
+  getSettings,
   scheduleInterview,
   updateApplicationStatus,
   updateOrganization,
+  updateSettings,
   updateVacancy,
   updateVacancyStatus,
 } from '../controllers/employer.controller.js';
@@ -22,6 +24,7 @@ import {
   extractVacancySchema,
   scheduleInterviewSchema,
   updateApplicationStatusSchema,
+  updateEmployerSettingsSchema,
   updateOrganizationSchema,
   updateVacancySchema,
   updateVacancyStatusSchema,
@@ -38,6 +41,15 @@ router.put(
   requireEmployer,
   validateRequest(updateOrganizationSchema),
   updateOrganization
+);
+router.get('/settings', requireAuth, requireEmployer, getSettings);
+router.put(
+  '/settings',
+  csrfProtection,
+  requireAuth,
+  requireEmployer,
+  validateRequest(updateEmployerSettingsSchema),
+  updateSettings
 );
 router.post(
   '/vacancies/extract',

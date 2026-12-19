@@ -181,7 +181,6 @@ export const JobSeekerDashboard: React.FC<JobSeekerDashboardProps> = ({
     [jobListings, applications]
   );
 
-  const [searchQuery, setSearchQuery] = useState('');
   const [saveFeedback, setSaveFeedback] = useState<string | null>(null);
   const feedbackTimerRef = useRef<number | null>(null);
 
@@ -192,30 +191,6 @@ export const JobSeekerDashboard: React.FC<JobSeekerDashboardProps> = ({
       }
     };
   }, []);
-
-  const filteredJobs = useMemo(() => {
-    const query = searchQuery.trim().toLowerCase();
-    if (!query) return topRecommendedJobs;
-    return topRecommendedJobs.filter(
-      (job) =>
-        job.title.toLowerCase().includes(query) ||
-        job.organization.toLowerCase().includes(query) ||
-        job.location.toLowerCase().includes(query) ||
-        job.shortDescription.toLowerCase().includes(query) ||
-        job.matchedSkills.some((skill) => skill.toLowerCase().includes(query))
-    );
-  }, [searchQuery, topRecommendedJobs]);
-
-  const filteredApplications = useMemo(() => {
-    const query = searchQuery.trim().toLowerCase();
-    if (!query) return applications;
-    return applications.filter(
-      (app) =>
-        app.vacancyTitle.toLowerCase().includes(query) ||
-        app.organization.toLowerCase().includes(query) ||
-        app.status.toLowerCase().includes(query)
-    );
-  }, [searchQuery, applications]);
 
   const handleToggleSaveJob = (job: RecommendedJobItem) => {
     const alreadySaved = savedJobIds.includes(job.id);
@@ -249,9 +224,6 @@ export const JobSeekerDashboard: React.FC<JobSeekerDashboardProps> = ({
       headerSubtitle={`${profile.professional.currentJobTitle} • ${profile.personal.location}`}
       recommendedJobsCount={jobListings.length}
       applicationsCount={applications.length}
-      searchQuery={searchQuery}
-      onSearchChange={setSearchQuery}
-      onSearchSubmit={(query) => onNavigate('find-jobs', { searchQuery: query })}
       onNavigate={onNavigate}
       onNavigateToLanding={onNavigateToLanding}
       onLogout={onLogout}
@@ -513,37 +485,34 @@ export const JobSeekerDashboard: React.FC<JobSeekerDashboardProps> = ({
           </button>
         </div>
 
-        {filteredJobs.length === 0 ? (
+        {topRecommendedJobs.length === 0 ? (
           <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center shadow-soft">
             <p className="font-display text-sm font-bold text-slate-900">
-              No recommended jobs match &ldquo;{searchQuery}&rdquo;
+              No recommended jobs yet
             </p>
             <p className="mt-1 text-xs text-slate-500">
-              Clear your filter or search across all open vacancies on the Find
-              Jobs screen.
+              Upload your CV for personalized matches or explore all open vacancies on Find Jobs.
             </p>
             <div className="mt-4 flex justify-center gap-2.5">
               <button
                 type="button"
-                onClick={() => setSearchQuery('')}
+                onClick={() => onNavigate('cv')}
                 className="rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
               >
-                Clear Search
+                Upload CV
               </button>
               <button
                 type="button"
-                onClick={() =>
-                  onNavigate('find-jobs', { searchQuery: searchQuery.trim() })
-                }
+                onClick={() => onNavigate('find-jobs')}
                 className="rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-700"
               >
-                Search All Jobs
+                Find Jobs
               </button>
             </div>
           </div>
         ) : (
           <div className="grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-3">
-            {filteredJobs.map((job) => {
+            {topRecommendedJobs.map((job) => {
               const isSaved = savedJobIds.includes(job.id);
               const { badge } = getMatchScoreColor(job.matchScore);
 
@@ -672,13 +641,13 @@ export const JobSeekerDashboard: React.FC<JobSeekerDashboardProps> = ({
             </button>
           </div>
 
-          {filteredApplications.length === 0 ? (
+          {applications.length === 0 ? (
             <div className="py-8 text-center text-xs text-slate-500">
-              No applications match &ldquo;{searchQuery}&rdquo;.
+              No applications submitted yet.
             </div>
           ) : (
             <div className="mt-4 divide-y divide-slate-100">
-              {filteredApplications.map((application) => (
+              {applications.map((application) => (
                 <div
                   key={application.id}
                   className="flex flex-col justify-between gap-3 py-3.5 first:pt-0 last:pb-0 sm:flex-row sm:items-center"

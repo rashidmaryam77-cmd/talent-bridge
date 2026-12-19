@@ -27,22 +27,113 @@ export const updateOrganizationSchema = z.object({
       .trim()
       .email('Please enter a valid contact email.')
       .max(254),
+    contactPhone: z.string().trim().max(40).optional(),
+    website: z.string().trim().max(250).optional(),
+    industry: z.string().trim().max(150).optional(),
+    organizationSize: z.string().trim().max(80).optional(),
     departments: z.array(z.string().trim().min(1).max(120)).max(25).default([]),
-    summary: z.string().trim().max(1000).optional().default(''),
+    summary: z.string().trim().max(2000).optional().default(''),
+  }),
+});
+
+export const updateEmployerSettingsSchema = z.object({
+  body: z.object({
+    organization: z
+      .object({
+        name: z.string().trim().min(2, 'Organization name must be at least 2 characters.').max(200),
+        contactEmail: z
+          .string()
+          .trim()
+          .email('Please enter a valid organization email address.')
+          .max(254),
+        primaryRecruiter: z.string().trim().min(2, 'Contact person name is required.').max(150),
+        contactPhone: z.string().trim().max(40).optional().default(''),
+        website: z
+          .string()
+          .trim()
+          .max(250)
+          .refine(
+            (val) =>
+              val === '' ||
+              /^https?:\/\/[^\s/$.?#].[^\s]*$/i.test(val) ||
+              /^[a-z0-9.-]+\.[a-z]{2,}(\/\S*)?$/i.test(val),
+            'Please enter a valid website URL (e.g., https://example.com).'
+          )
+          .optional()
+          .default(''),
+        location: z.string().trim().max(150).optional().default(''),
+        industry: z.string().trim().max(150).optional().default(''),
+        organizationSize: z.string().trim().max(80).optional().default(''),
+        summary: z.string().trim().max(2000).optional().default(''),
+      })
+      .optional(),
+    recruitmentPreferences: z
+      .object({
+        preferredExperienceLevel: z.string().trim().max(100).optional().default(''),
+        preferredQualifications: z.array(z.string().trim().min(1).max(150)).max(20).optional().default([]),
+        preferredSkills: z.array(z.string().trim().min(1).max(100)).max(40).optional().default([]),
+        preferredEmploymentTypes: z.array(z.string().trim().min(1).max(60)).max(10).optional().default([]),
+        preferredWorkArrangements: z.array(z.string().trim().min(1).max(60)).max(10).optional().default([]),
+        preferredHiringLocations: z.array(z.string().trim().min(1).max(120)).max(20).optional().default([]),
+      })
+      .optional(),
+    notificationPreferences: z
+      .object({
+        newApplicantAlerts: z.boolean().optional(),
+        newCandidateRecommendations: z.boolean().optional(),
+        applicationStatusUpdates: z.boolean().optional(),
+        interviewUpdates: z.boolean().optional(),
+        emailNotifications: z.boolean().optional(),
+      })
+      .optional(),
+    privacySettings: z
+      .object({
+        profileVisibility: z.enum(['public', 'applicants_only', 'private']).optional(),
+        showRecruiterContact: z.boolean().optional(),
+      })
+      .optional(),
   }),
 });
 
 export const extractVacancySchema = z.object({
-  body: z.object({
-    title: z.string().trim().min(2).max(200),
-    professionalField: z.string().trim().max(150).optional().default(''),
-    experienceLevel: z.string().trim().max(100).optional().default(''),
-    description: z
-      .string()
-      .trim()
-      .min(20, 'Please enter a job description of at least 20 characters.')
-      .max(12000),
-  }),
+  body: z
+    .object({
+      title: z.string().trim().max(200).optional().default(''),
+      professionalField: z.string().trim().max(150).optional().default(''),
+      experienceLevel: z.string().trim().max(100).optional().default(''),
+      description: z.string().trim().max(12000).optional().default(''),
+      fileName: z.string().trim().max(255).optional(),
+      fileSizeBytes: z.coerce.number().int().min(0).max(5 * 1024 * 1024).optional(),
+      fileContentBase64: z.string().max(7_500_000).optional(),
+    })
+    .superRefine((data, ctx) => {
+      const hasFile = Boolean(data.fileContentBase64 && data.fileContentBase64.trim());
+      if (hasFile) {
+        if (!data.fileName || !data.fileName.toLowerCase().endsWith('.pdf')) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: ['fileName'],
+            message: 'Please upload a valid PDF (.pdf) file.',
+          });
+        }
+        return;
+      }
+
+      if (!data.title || data.title.length < 2) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['title'],
+          message: 'Job title is required when extracting from text.',
+        });
+      }
+      if (!data.description || data.description.length < 20) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['description'],
+          message: 'Please enter a job description of at least 20 characters.',
+        });
+      }
+    }),
 });
 
 const vacancyBodySchema = z
@@ -136,6 +227,7 @@ export const scheduleInterviewSchema = z.object({
 });
 
 export type UpdateOrganizationInput = z.infer<typeof updateOrganizationSchema>['body'];
+export type UpdateEmployerSettingsInput = z.infer<typeof updateEmployerSettingsSchema>['body'];
 export type ExtractVacancyInput = z.infer<typeof extractVacancySchema>['body'];
 export type CreateVacancyInput = z.infer<typeof createVacancySchema>['body'];
 export type UpdateVacancyInput = z.infer<typeof updateVacancySchema>['body'];

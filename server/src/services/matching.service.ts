@@ -43,6 +43,12 @@ export async function generateAiMatchExplanation(
   return result.ok ? result.data.explanation : null;
 }
 
+export interface CvRelevanceSummary {
+  hasSubstantiveMatch: boolean;
+  matchedKeywords: string[];
+  matchedFactors: string[];
+}
+
 export interface ComputedVacancyMatch {
   matchId: number;
   isEligible: boolean;
@@ -52,6 +58,7 @@ export interface ComputedVacancyMatch {
   missingSkills: string[];
   uncertainItems: string[];
   matchExplanation: MatchExplanationDto;
+  cvRelevance?: CvRelevanceSummary;
 }
 
 interface ProfileForMatching {
@@ -59,6 +66,7 @@ interface ProfileForMatching {
   location: string | null;
   professional_summary: string | null;
   preferred_job_type: string | null;
+  cv_raw_text?: string | null;
   education: Array<{
     qualification: string | null;
     institution: string;
@@ -86,6 +94,9 @@ interface VacancyForMatching {
   title: string;
   location: string | null;
   job_type: string;
+  shortDescription?: string;
+  department?: string;
+  responsibilities?: string[];
   organizations: { organization_name: string };
   professional_fields: { field_name: string };
   vacancy_requirements: Array<{
@@ -94,6 +105,63 @@ interface VacancyForMatching {
     requirement_type: string;
     skills: { skill_name: string } | null;
   }>;
+}
+
+const SHORT_DOMAIN_TOKENS = new Set([
+  'ai',
+  'ml',
+  'ui',
+  'ux',
+  'qa',
+  'rn',
+  'go',
+  'it',
+  'hr',
+  'bi',
+  'iv',
+  'er',
+  'c++',
+  'c#',
+]);
+
+const GENERIC_STOP_WORDS = new Set([
+  'the', 'and', 'for', 'with', 'from', 'that', 'this', 'your', 'will', 'have',
+  'been', 'into', 'over', 'such', 'more', 'role', 'team', 'work', 'working',
+  'position', 'candidate', 'candidates', 'company', 'organization', 'strong',
+  'experience', 'years', 'year', 'skills', 'skill', 'required', 'preferred',
+  'ability', 'responsibilities', 'qualifications', 'must', 'including', 'using',
+  'across', 'within', 'based', 'level', 'full', 'part', 'time', 'remote',
+  'hybrid', 'site', 'senior', 'junior', 'lead', 'specialist', 'associate',
+  'assistant', 'intern', 'seeking', 'looking', 'join', 'build', 'develop',
+  'support', 'manage', 'ensure', 'high', 'good', 'excellent', 'great', 'best',
+  'new', 'all', 'any', 'our', 'their', 'they', 'who', 'are', 'was', 'were',
+  'has', 'had', 'can', 'may', 'should', 'would', 'also', 'well', 'about',
+  'other', 'both', 'each', 'than', 'then', 'when', 'where', 'which', 'while',
+  'opportunity', 'opportunities', 'provide', 'deliver', 'collaborate', 'help',
+  'perform', 'maintain', 'apply', 'knowledge', 'understanding', 'related',
+  'field', 'relevant', 'minimum', 'plus', 'bonus', 'nice', 'day', 'days',
+]);
+
+function extractSignificantTerms(text: string): string[] {
+  const rawTokens = text
+    .toLowerCase()
+    .replace(/[^a-z0-9+#.\s-]/g, ' ')
+    .split(/\s+/)
+    .map((t) => t.replace(/^[.-]+|[.-]+$/g, ''))
+    .filter(Boolean);
+
+  const unique: string[] = [];
+  const seen = new Set<string>();
+  for (const token of rawTokens) {
+    if (/^\d+$/.test(token)) continue;
+    if (GENERIC_STOP_WORDS.has(token)) continue;
+    if (token.length < 3 && !SHORT_DOMAIN_TOKENS.has(token)) continue;
+    if (!seen.has(token)) {
+      seen.add(token);
+      unique.push(token);
+    }
+  }
+  return unique;
 }
 
 function tokenMatch(haystack: string, needle: string): boolean {
@@ -274,6 +342,9 @@ export async function computeAndPersistMatch(
     profile.experience.length
   );
 
+  const cvRawText = (profile.cv_raw_text || '').trim();
+  const isCvMatchMode = profile.cv_raw_text !== undefined;
+
   const fullSeekerCorpus = [
     ...seekerSkills,
     ...seekerCerts,
@@ -281,6 +352,7 @@ export async function computeAndPersistMatch(
     seekerExperienceText,
     seekerMeta.currentJobTitle,
     seekerMeta.headline,
+    cvRawText,
   ]
     .filter(Boolean)
     .join(' | ');
@@ -296,6 +368,8 @@ export async function computeAndPersistMatch(
     evidenceText: string;
     sourceReference: string;
   }> = [];
+  let matchedEducationOrCert = false;
+  let matchedExperienceReq = false;
 
   let earnedPoints = 0;
   let possiblePoints = 0;
@@ -326,39 +400,66 @@ export async function computeAndPersistMatch(
           sourceReference = 'profile_experience_missing';
         } else if (seekerYears >= requiredYears) {
           matched = true;
+          matchedExperienceReq = true;
           evidenceText = `Verified ${seekerYears} year(s) of experience against required "${label}".`;
           sourceReference = 'experience';
         } else {
           evidenceText = `Candidate has ${seekerYears} year(s) of experience, below the required "${label}".`;
           sourceReference = 'experience';
         }
-      } else if (profile.experience.length === 0 && !seekerMeta.currentJobTitle) {
+      } else if (
+        profile.experience.length === 0 &&
+        !seekerMeta.currentJobTitle &&
+        !cvRawText
+      ) {
         isUncertain = true;
         evidenceText = `Required "${label}", but no work experience records are present to verify.`;
         sourceReference = 'profile_experience_missing';
-      } else if (tokenMatch(seekerExperienceText + ' ' + seekerMeta.currentJobTitle, label)) {
+      } else if (
+        tokenMatch(
+          `${seekerExperienceText} ${seekerMeta.currentJobTitle} ${cvRawText}`,
+          label
+        )
+      ) {
         matched = true;
-        evidenceText = `Supported by candidate experience (${seekerMeta.currentJobTitle || profile.experience[0]?.job_title || 'recorded roles'}).`;
-        sourceReference = 'experience';
+        matchedExperienceReq = true;
+        evidenceText = seekerMeta.currentJobTitle || profile.experience[0]?.job_title
+          ? `Supported by candidate experience (${seekerMeta.currentJobTitle || profile.experience[0]?.job_title}).`
+          : `Supported by uploaded CV document experience text.`;
+        sourceReference =
+          profile.experience.length > 0 ? 'experience' : 'cv_documents';
       } else {
         evidenceText = `Required experience "${label}" was not matched in recorded work history.`;
         sourceReference = 'experience';
       }
     } else if (upperType.includes('EDUCATION')) {
-      if (profile.education.length === 0) {
+      if (profile.education.length === 0 && !cvRawText) {
         isUncertain = true;
         evidenceText = `Required "${label}", but no education records are present in the profile to verify.`;
         sourceReference = 'education_missing';
       } else if (seekerDegrees.some((deg) => tokenMatch(deg, label))) {
         matched = true;
+        matchedEducationOrCert = true;
         evidenceText = `Verified in education records ("${profile.education[0].qualification || profile.education[0].field_of_study}").`;
         sourceReference = 'education';
+      } else if (cvRawText && tokenMatch(cvRawText, label)) {
+        matched = true;
+        matchedEducationOrCert = true;
+        evidenceText = `Verified in uploaded CV education details.`;
+        sourceReference = 'cv_documents';
       } else {
-        evidenceText = `Education records (${seekerDegrees.join('; ')}) do not verify "${label}".`;
+        evidenceText =
+          seekerDegrees.length > 0
+            ? `Education records (${seekerDegrees.join('; ')}) do not verify "${label}".`
+            : `Uploaded CV and education records do not verify "${label}".`;
         sourceReference = 'education';
       }
     } else if (upperType.includes('CERTIFICATION')) {
-      if (profile.certifications.length === 0 && seekerSkills.length === 0) {
+      if (
+        profile.certifications.length === 0 &&
+        seekerSkills.length === 0 &&
+        !cvRawText
+      ) {
         isUncertain = true;
         evidenceText = `Required "${label}", but no certifications are recorded in the profile to verify.`;
         sourceReference = 'certifications_missing';
@@ -367,6 +468,7 @@ export async function computeAndPersistMatch(
         tokenMatch(fullSeekerCorpus, label)
       ) {
         matched = true;
+        matchedEducationOrCert = true;
         evidenceText = `Verified in candidate certifications/credentials.`;
         sourceReference = 'certifications';
       } else {
@@ -381,8 +483,13 @@ export async function computeAndPersistMatch(
         sourceReference = 'profile_skills';
       } else if (tokenMatch(fullSeekerCorpus, label)) {
         matched = true;
-        evidenceText = `Supported by qualifications, certifications, or experience text.`;
-        sourceReference = 'profile_corpus';
+        evidenceText = cvRawText && tokenMatch(cvRawText, label)
+          ? `Supported by uploaded CV and profile qualifications.`
+          : `Supported by qualifications, certifications, or experience text.`;
+        sourceReference =
+          cvRawText && tokenMatch(cvRawText, label)
+            ? 'cv_documents'
+            : 'profile_corpus';
       } else if (fullSeekerCorpus.trim().length === 0) {
         isUncertain = true;
         evidenceText = `Cannot verify "${label}" because profile skills and CV details have not been added yet.`;
@@ -457,25 +564,31 @@ export async function computeAndPersistMatch(
     .filter(Boolean)
     .map((f) => f.toLowerCase());
   const vacancyField = vacancy.professional_fields.field_name;
-  const fieldMatches = seekerFields.some(
+  const profileFieldMatches = seekerFields.some(
     (f) =>
       f === vacancyField.toLowerCase() ||
       tokenMatch(f, vacancyField) ||
       tokenMatch(vacancyField, f)
   );
+  const cvFieldMatches = Boolean(
+    cvRawText && tokenMatch(cvRawText, vacancyField)
+  );
+  const fieldMatches = profileFieldMatches || cvFieldMatches;
 
   if (fieldMatches) {
     earnedPoints += 20;
     criteriaBreakdown.push({
       label: `Domain Alignment (${vacancyField})`,
       status: 'matched',
-      evidence: `Matches professional field preference in ${vacancyField}.`,
+      evidence: profileFieldMatches
+        ? `Matches professional field preference in ${vacancyField}.`
+        : `Supported by uploaded CV alignment with ${vacancyField}.`,
     });
     evidenceRows.push({
       requirementId: null,
       evidenceType: 'MATCHED',
       evidenceText: `Domain alignment with ${vacancyField}.`,
-      sourceReference: 'profile_preferred_fields',
+      sourceReference: profileFieldMatches ? 'profile_preferred_fields' : 'cv_documents',
     });
   } else if (seekerFields.length === 0) {
     criteriaBreakdown.push({
@@ -496,6 +609,126 @@ export async function computeAndPersistMatch(
       evidence: `Role is in ${vacancyField}, whereas primary field is ${seekerMeta.professionalField || seekerFields[0]}.`,
     });
     earnedPoints += 5;
+  }
+
+  // Evaluate CV & Role/Project Relevance (when matching against an uploaded CV)
+  let cvRelevance: CvRelevanceSummary | undefined;
+  if (isCvMatchMode) {
+    possiblePoints += 20;
+    const vacancyFullText = [
+      vacancy.title,
+      vacancy.department || '',
+      vacancy.shortDescription || '',
+      ...(vacancy.responsibilities || []),
+      vacancy.professional_fields.field_name,
+      ...vacancy.vacancy_requirements.map(
+        (r) => r.skills?.skill_name || r.requirement_text
+      ),
+    ]
+      .filter(Boolean)
+      .join(' ');
+
+    const vacancyTitleTerms = extractSignificantTerms(vacancy.title);
+    const vacancyContextTerms = extractSignificantTerms(vacancyFullText);
+    const seekerTermSet = new Set(extractSignificantTerms(fullSeekerCorpus));
+
+    const matchedTitleTerms = vacancyTitleTerms.filter((t) =>
+      seekerTermSet.has(t)
+    );
+    const matchedContextTerms = vacancyContextTerms.filter((t) =>
+      seekerTermSet.has(t)
+    );
+    const directSkillHits = seekerSkills.filter((skill) =>
+      tokenMatch(vacancyFullText, skill)
+    );
+
+    const matchedKeywords = Array.from(
+      new Set([
+        ...directSkillHits,
+        ...matchedTitleTerms,
+        ...matchedContextTerms,
+      ])
+    ).slice(0, 8);
+
+    const matchedFactors: string[] = [];
+    if (matchedSkills.length > 0 || directSkillHits.length > 0) {
+      matchedFactors.push('Skills & Expertise');
+    }
+    if (matchedTitleTerms.length > 0) {
+      matchedFactors.push('Role & Job Title');
+    }
+    if (matchedEducationOrCert) {
+      matchedFactors.push('Education & Certifications');
+    }
+    if (matchedExperienceReq || matchedContextTerms.length >= 2) {
+      matchedFactors.push('Experience & Projects');
+    }
+    if (fieldMatches) {
+      matchedFactors.push('Career Field');
+    }
+
+    const hasSubstantiveMatch =
+      matchedSkills.length > 0 ||
+      directSkillHits.length > 0 ||
+      matchedTitleTerms.length > 0 ||
+      matchedContextTerms.length >= 2 ||
+      (fieldMatches &&
+        (matchedContextTerms.length >= 1 ||
+          vacancy.vacancy_requirements.length === 0));
+
+    if (
+      matchedTitleTerms.length > 0 ||
+      directSkillHits.length > 0 ||
+      matchedContextTerms.length >= 2
+    ) {
+      const denom = Math.max(4, Math.min(10, vacancyContextTerms.length));
+      const overlapStrength = Math.min(
+        1,
+        (matchedTitleTerms.length * 2 +
+          directSkillHits.length * 2 +
+          matchedContextTerms.length) /
+          denom
+      );
+      earnedPoints += Math.round(20 * Math.max(0.45, overlapStrength));
+      const previewTerms = matchedKeywords.slice(0, 5).join(', ');
+      criteriaBreakdown.push({
+        label: 'CV & Role Relevance',
+        status: 'matched',
+        evidence: `Uploaded CV aligns with this role across ${matchedFactors.join(', ').toLowerCase()} (matched: ${previewTerms}).`,
+      });
+      evidenceRows.push({
+        requirementId: null,
+        evidenceType: 'MATCHED',
+        evidenceText: `CV matched role keywords: ${previewTerms}.`,
+        sourceReference: 'cv_documents',
+      });
+    } else if (matchedContextTerms.length === 1) {
+      earnedPoints += 6;
+      criteriaBreakdown.push({
+        label: 'CV & Role Relevance',
+        status: 'partial',
+        evidence: `Limited overlap between uploaded CV content and this role (${matchedContextTerms[0]}).`,
+      });
+      evidenceRows.push({
+        requirementId: null,
+        evidenceType: 'PARTIAL',
+        evidenceText: `Partial CV keyword overlap: ${matchedContextTerms[0]}.`,
+        sourceReference: 'cv_documents',
+      });
+    } else {
+      criteriaBreakdown.push({
+        label: 'CV & Role Relevance',
+        status: 'missing',
+        evidence:
+          'No direct overlap detected between uploaded CV skills, projects, or roles and this vacancy description.',
+      });
+    }
+
+    cvRelevance = {
+      hasSubstantiveMatch,
+      matchedKeywords,
+      matchedFactors,
+    };
   }
 
   // Evaluate location alignment (FR-22)
@@ -585,7 +818,9 @@ export async function computeAndPersistMatch(
     ? `Not eligible for ${vacancy.title} at ${vacancy.organizations.organization_name}: missing or unverified mandatory requirement(s) (${failedMandatoryRequirements.slice(0, 3).join(', ')}).`
     : matchedSkills.length > 0
       ? `Eligible (${eligibilityStatus}): matched ${matchedSkills.length} key qualification${matchedSkills.length === 1 ? '' : 's'} (${matchedSkills.slice(0, 3).join(', ')}) for ${vacancy.title} at ${vacancy.organizations.organization_name}.`
-      : `Eligible (${eligibilityStatus}) for ${vacancy.title} at ${vacancy.organizations.organization_name}. Add relevant skills to your profile for higher accuracy.`;
+      : cvRelevance && cvRelevance.matchedKeywords.length > 0
+        ? `Eligible (${eligibilityStatus}): matched CV background (${cvRelevance.matchedKeywords.slice(0, 4).join(', ')}) for ${vacancy.title} at ${vacancy.organizations.organization_name}.`
+        : `Eligible (${eligibilityStatus}) for ${vacancy.title} at ${vacancy.organizations.organization_name}. Add relevant skills to your profile for higher accuracy.`;
 
   const matchRow = await tx.matches.upsert({
     where: {
@@ -654,5 +889,6 @@ export async function computeAndPersistMatch(
       summary,
       criteriaBreakdown,
     },
+    ...(cvRelevance ? { cvRelevance } : {}),
   };
 }

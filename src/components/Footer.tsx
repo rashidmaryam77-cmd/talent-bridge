@@ -1,82 +1,50 @@
 import React from 'react';
-import { Mail, MapPin, ShieldCheck } from 'lucide-react';
+import { Mail } from 'lucide-react';
 import { BrandLogo } from './BrandLogo';
 
 interface FooterProps {
+  onNavigateHome: () => void;
+  onNavigateHelp: () => void;
+  onNavigateJobSeekerHelp: () => void;
+  onNavigateEmployerHelp: () => void;
   onNavigatePortal: (role: 'JOB_SEEKER' | 'EMPLOYER' | 'ADMIN') => void;
 }
 
-export const Footer: React.FC<FooterProps> = ({ onNavigatePortal }) => {
-
+export const Footer: React.FC<FooterProps> = ({
+  onNavigateHome,
+  onNavigateHelp,
+  onNavigateJobSeekerHelp,
+  onNavigateEmployerHelp,
+  onNavigatePortal,
+}) => {
   return (
     <footer className="border-t border-slate-200 bg-slate-900 text-slate-300">
-      <div className="mx-auto max-w-7xl px-4 py-14 sm:px-6 lg:px-8">
+      <div className="mx-auto max-w-6xl px-4 py-12 sm:px-6 lg:px-8">
         <div className="grid gap-10 md:grid-cols-2 lg:grid-cols-12">
-          {/* Brand & Mission */}
-          <div className="lg:col-span-4">
+          {/* Brand */}
+          <div className="lg:col-span-5">
             <BrandLogo variant="light" />
-            <p className="mt-4 max-w-sm text-sm leading-relaxed text-slate-400">
-              An Autonomous AI Talent &amp; Opportunity Matching Platform combining
-              intelligent CV analysis, requirement extraction, and explainable match
-              scores under strict human decision control.
+            <p className="mt-3.5 max-w-sm text-sm leading-relaxed text-slate-400">
+              AI-assisted talent and opportunity matching for Job Seekers and
+              Employers, with transparent qualification insights and human-led
+              hiring decisions.
             </p>
-            <div className="mt-4 inline-flex items-center gap-2 rounded-lg border border-slate-800 bg-slate-800/60 px-3 py-1.5 text-xs text-slate-300">
-              <ShieldCheck className="h-4 w-4 text-indigo-400" />
-              <span>Human-in-the-Loop Recruitment Standard</span>
-            </div>
           </div>
 
-          {/* Navigation */}
+          {/* Platform */}
           <div className="lg:col-span-2">
             <h3 className="font-display text-xs font-bold tracking-wider text-white uppercase">
-              Navigation
+              Platform
             </h3>
             <ul className="mt-4 space-y-2.5 text-sm">
               <li>
-                <a href="#home" className="text-slate-400 transition-colors hover:text-white">
+                <button
+                  type="button"
+                  onClick={onNavigateHome}
+                  className="text-left text-slate-400 transition-colors hover:text-white"
+                >
                   Home
-                </a>
-              </li>
-              <li>
-                <a
-                  href="#featured-opportunities"
-                  className="text-slate-400 transition-colors hover:text-white"
-                >
-                  Find Jobs
-                </a>
-              </li>
-              <li>
-                <a
-                  href="#for-employers"
-                  className="text-slate-400 transition-colors hover:text-white"
-                >
-                  Find Talent
-                </a>
-              </li>
-              <li>
-                <a
-                  href="#how-it-works"
-                  className="text-slate-400 transition-colors hover:text-white"
-                >
-                  How It Works
-                </a>
-              </li>
-            </ul>
-          </div>
-
-          {/* About */}
-          <div className="lg:col-span-3">
-            <h3 className="font-display text-xs font-bold tracking-wider text-white uppercase">
-              About
-            </h3>
-            <ul className="mt-4 space-y-2.5 text-sm">
-              <li>
-                <a
-                  href="#benefits"
-                  className="text-slate-400 transition-colors hover:text-white"
-                >
-                  Explainable AI Matching
-                </a>
+                </button>
               </li>
               <li>
                 <button
@@ -84,7 +52,7 @@ export const Footer: React.FC<FooterProps> = ({ onNavigatePortal }) => {
                   onClick={() => onNavigatePortal('JOB_SEEKER')}
                   className="text-left text-slate-400 transition-colors hover:text-white"
                 >
-                  Job Seeker Workspace
+                  Job Seeker Portal
                 </button>
               </li>
               <li>
@@ -93,28 +61,55 @@ export const Footer: React.FC<FooterProps> = ({ onNavigatePortal }) => {
                   onClick={() => onNavigatePortal('EMPLOYER')}
                   className="text-left text-slate-400 transition-colors hover:text-white"
                 >
-                  Employer &amp; Recruiter Suite
+                  Employer Portal
+                </button>
+              </li>
+            </ul>
+          </div>
+
+          {/* Help & Guides */}
+          <div className="lg:col-span-3">
+            <h3 className="font-display text-xs font-bold tracking-wider text-white uppercase">
+              Help &amp; Guides
+            </h3>
+            <ul className="mt-4 space-y-2.5 text-sm">
+              <li>
+                <button
+                  type="button"
+                  onClick={onNavigateHelp}
+                  className="text-left text-slate-400 transition-colors hover:text-white"
+                >
+                  Help Center
                 </button>
               </li>
               <li>
                 <button
                   type="button"
-                  onClick={() => onNavigatePortal('ADMIN')}
+                  onClick={onNavigateJobSeekerHelp}
                   className="text-left text-slate-400 transition-colors hover:text-white"
                 >
-                  Human Governance &amp; Audit
+                  Job Seeker Setup Guide
+                </button>
+              </li>
+              <li>
+                <button
+                  type="button"
+                  onClick={onNavigateEmployerHelp}
+                  className="text-left text-slate-400 transition-colors hover:text-white"
+                >
+                  Employer Setup Guide
                 </button>
               </li>
             </ul>
           </div>
 
           {/* Contact */}
-          <div className="lg:col-span-3">
+          <div className="lg:col-span-2">
             <h3 className="font-display text-xs font-bold tracking-wider text-white uppercase">
               Contact
             </h3>
-            <ul className="mt-4 space-y-3 text-sm text-slate-400">
-              <li className="flex items-center gap-2.5">
+            <ul className="mt-4 space-y-2.5 text-sm text-slate-400">
+              <li className="flex items-center gap-2">
                 <Mail className="h-4 w-4 shrink-0 text-indigo-400" />
                 <a
                   href="mailto:contact@talentbridge.ai"
@@ -123,18 +118,13 @@ export const Footer: React.FC<FooterProps> = ({ onNavigatePortal }) => {
                   contact@talentbridge.ai
                 </a>
               </li>
-              <li className="flex items-start gap-2.5">
-                <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-indigo-400" />
-                <span>Enterprise Talent Intelligence Suite</span>
-              </li>
             </ul>
           </div>
         </div>
 
-        {/* Bottom Copyright */}
-        <div className="mt-12 flex flex-col items-center justify-between gap-4 border-t border-slate-800 pt-8 text-xs text-slate-500 sm:flex-row">
+        <div className="mt-10 flex flex-col items-center justify-between gap-3 border-t border-slate-800 pt-6 text-xs text-slate-500 sm:flex-row">
           <p>&copy; {new Date().getFullYear()} TalentBridge AI. All rights reserved.</p>
-          <p>Autonomous AI Talent &amp; Opportunity Matching Platform • Interactive Prototype</p>
+          <p>Human-controlled recruitment powered by explainable matching</p>
         </div>
       </div>
     </footer>

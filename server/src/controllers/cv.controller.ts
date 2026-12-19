@@ -1,4 +1,5 @@
 import type { NextFunction, Request, Response } from 'express';
+import { env } from '../config/env.js';
 import { buildSafeUser } from '../services/auth.service.js';
 import {
   confirmCvProfileForUser,
@@ -21,6 +22,7 @@ export const getCv = async (
     res.status(200).json({
       status: 'ok',
       cvSummary,
+      geminiAvailable: Boolean(env.GEMINI_API_KEY && env.GEMINI_ALLOW_CV_TEXT),
     });
   } catch (error) {
     next(error);

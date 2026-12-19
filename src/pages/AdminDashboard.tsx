@@ -942,7 +942,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   <fieldset disabled={Boolean(busyId)} className="grid gap-3 sm:grid-cols-2">
                     <label className="space-y-1 text-xs font-semibold text-slate-700">
                       <span>Full name</span>
-                      <input
+                      <input placeholder="e.g., Ali Raza"
                         name="fullName"
                         defaultValue={userForm === 'create' ? '' : userForm.name}
                         autoComplete="name"
@@ -954,7 +954,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     </label>
                     <label className="space-y-1 text-xs font-semibold text-slate-700">
                       <span>Email</span>
-                      <input
+                      <input placeholder="e.g., name@example.com"
                         name="email"
                         type="email"
                         defaultValue={userForm === 'create' ? '' : userForm.email}
@@ -981,29 +981,29 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                           <>
                             <label className="space-y-1 text-xs font-semibold text-slate-700">
                               <span>Organization name</span>
-                              <input name="organizationName" minLength={2} maxLength={200} required className={USER_INPUT_CLASS} />
+                              <input placeholder="e.g., City Care Hospital" name="organizationName" minLength={2} maxLength={200} required className={USER_INPUT_CLASS} />
                             </label>
                             <label className="space-y-1 text-xs font-semibold text-slate-700">
                               <span>Organization type</span>
-                              <input name="organizationType" maxLength={120} className={USER_INPUT_CLASS} />
+                              <input placeholder="e.g., Hospital, Software Company" name="organizationType" maxLength={120} className={USER_INPUT_CLASS} />
                             </label>
                             <label className="space-y-1 text-xs font-semibold text-slate-700">
                               <span>Organization location</span>
-                              <input name="organizationLocation" maxLength={150} className={USER_INPUT_CLASS} />
+                              <input placeholder="e.g., Lahore, Pakistan" name="organizationLocation" maxLength={150} className={USER_INPUT_CLASS} />
                             </label>
                             <label className="space-y-1 text-xs font-semibold text-slate-700 sm:col-span-2">
                               <span>Organization description</span>
-                              <textarea name="organizationDescription" rows={3} maxLength={1000} className={USER_INPUT_CLASS} />
+                              <textarea placeholder="Brief description of the organization..." name="organizationDescription" rows={3} maxLength={1000} className={USER_INPUT_CLASS} />
                             </label>
                           </>
                         )}
                         <label className="space-y-1 text-xs font-semibold text-slate-700">
                           <span>Password</span>
-                          <input name="password" type="password" autoComplete="new-password" minLength={8} maxLength={128} required className={USER_INPUT_CLASS} />
+                          <input placeholder="At least 8 characters" name="password" type="password" autoComplete="new-password" minLength={8} maxLength={128} required className={USER_INPUT_CLASS} />
                         </label>
                         <label className="space-y-1 text-xs font-semibold text-slate-700">
                           <span>Confirm password</span>
-                          <input name="confirmPassword" type="password" autoComplete="new-password" maxLength={128} required className={USER_INPUT_CLASS} />
+                          <input placeholder="Re-enter the password" name="confirmPassword" type="password" autoComplete="new-password" maxLength={128} required className={USER_INPUT_CLASS} />
                         </label>
                       </>
                     )}
@@ -1181,7 +1181,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                         <fieldset disabled={Boolean(busyId)} className="grid gap-3 sm:grid-cols-3">
                           <label className="space-y-1 font-semibold text-slate-700">
                             <span>Organization name</span>
-                            <input
+                            <input placeholder="e.g., City Care Hospital"
                               required
                               minLength={2}
                               maxLength={200}
@@ -1192,7 +1192,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                           </label>
                           <label className="space-y-1 font-semibold text-slate-700">
                             <span>Type</span>
-                            <input
+                            <input placeholder="e.g., Hospital, Software Company"
                               maxLength={150}
                               value={orgTypeInput}
                               onChange={(e) => setOrgTypeInput(e.target.value)}
@@ -1201,7 +1201,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                           </label>
                           <label className="space-y-1 font-semibold text-slate-700">
                             <span>Location</span>
-                            <input
+                            <input placeholder="e.g., Lahore, Pakistan"
                               maxLength={150}
                               value={orgLocationInput}
                               onChange={(e) => setOrgLocationInput(e.target.value)}
@@ -1210,7 +1210,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                           </label>
                           <label className="space-y-1 font-semibold text-slate-700 sm:col-span-3">
                             <span>Description</span>
-                            <textarea
+                            <textarea placeholder="Brief description of the organization..."
                               rows={3}
                               maxLength={1000}
                               value={orgDescriptionInput}
@@ -1362,7 +1362,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                           onSubmit={(e) => handleSaveField(e, field.id)}
                           className="grid gap-3 sm:grid-cols-4"
                         >
-                          <input
+                          <input placeholder="e.g., Software Engineering"
                             type="text"
                             required
                             minLength={2}

@@ -1,6 +1,8 @@
 import { Router } from 'express';
 import {
   checkRoleAccess,
+  deleteAccount,
+  forgotPassword,
   getCsrfToken,
   googleAuth,
   googleOnboarding,
@@ -8,7 +10,9 @@ import {
   logout,
   me,
   register,
+  resetPassword,
   updatePassword,
+  verifyResetToken,
 } from '../controllers/auth.controller.js';
 import {
   requireAdmin,
@@ -18,16 +22,22 @@ import {
 } from '../middleware/auth.middleware.js';
 import { csrfProtection } from '../middleware/csrfProtection.js';
 import {
+  forgotPasswordRateLimiter,
   loginRateLimiter,
   registerRateLimiter,
+  resetPasswordRateLimiter,
 } from '../middleware/rateLimiter.js';
 import { validateRequest } from '../middleware/validateRequest.js';
 import {
   changePasswordSchema,
+  deleteAccountSchema,
+  forgotPasswordSchema,
   googleAuthSchema,
   googleOnboardingSchema,
   loginSchema,
   registerSchema,
+  resetPasswordSchema,
+  verifyResetTokenSchema,
 } from '../validators/auth.validator.js';
 
 const router = Router();
@@ -40,6 +50,24 @@ router.post(
   register
 );
 router.post('/login', loginRateLimiter, validateRequest(loginSchema), login);
+router.post(
+  '/forgot-password',
+  forgotPasswordRateLimiter,
+  validateRequest(forgotPasswordSchema),
+  forgotPassword
+);
+router.get(
+  '/reset-password/verify',
+  resetPasswordRateLimiter,
+  validateRequest(verifyResetTokenSchema),
+  verifyResetToken
+);
+router.post(
+  '/reset-password',
+  resetPasswordRateLimiter,
+  validateRequest(resetPasswordSchema),
+  resetPassword
+);
 router.post('/google', loginRateLimiter, validateRequest(googleAuthSchema), googleAuth);
 router.post(
   '/google/onboarding',
@@ -56,6 +84,13 @@ router.patch(
   requireAuth,
   validateRequest(changePasswordSchema),
   updatePassword
+);
+router.delete(
+  '/account',
+  csrfProtection,
+  requireAuth,
+  validateRequest(deleteAccountSchema),
+  deleteAccount
 );
 
 // Role-based access verification endpoints

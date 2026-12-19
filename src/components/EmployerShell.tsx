@@ -240,13 +240,6 @@ export const EmployerShell: React.FC<EmployerShellProps> = ({
       onClick: () => handleSidebarNav('organization-profile'),
     },
     {
-      id: 'create-vacancy',
-      label: 'Create Vacancy',
-      icon: PlusCircle,
-      route: 'create-vacancy',
-      onClick: () => handleSidebarNav('create-vacancy'),
-    },
-    {
       id: 'manage-vacancies',
       label: 'Manage Vacancies',
       icon: Briefcase,
@@ -344,19 +337,20 @@ export const EmployerShell: React.FC<EmployerShellProps> = ({
         {sidebarItems.map((item) => {
           const Icon = item.icon;
           const isNotificationsItem = item.id === 'notifications';
+          const isRouteActive =
+            item.route !== undefined &&
+            (item.route === activeRoute ||
+              (item.route === 'manage-vacancies' &&
+                activeRoute === 'create-vacancy'));
           const active =
-            (item.route !== undefined && item.route === activeRoute) ||
+            isRouteActive ||
             (isNotificationsItem && notificationsOpen);
           return (
             <button
               key={item.id}
               type="button"
               onClick={item.onClick}
-              aria-current={
-                item.route !== undefined && item.route === activeRoute
-                  ? 'page'
-                  : undefined
-              }
+              aria-current={isRouteActive ? 'page' : undefined}
               className={`flex w-full items-center justify-between gap-2 rounded-xl px-2.5 py-2.5 text-[13px] font-medium transition-colors focus:outline-none focus:ring-2 focus:ring-indigo-400 ${
                 active
                   ? 'bg-indigo-600 font-semibold text-white shadow-sm'

@@ -25,6 +25,16 @@ const envSchema = z.object({
     .positive()
     .default(900_000),
   AUTH_LOGIN_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(10),
+  AUTH_FORGOT_PASSWORD_RATE_LIMIT_WINDOW_MS: z.coerce
+    .number()
+    .int()
+    .positive()
+    .default(900_000),
+  AUTH_FORGOT_PASSWORD_RATE_LIMIT_MAX: z.coerce
+    .number()
+    .int()
+    .positive()
+    .default(5),
   JWT_SECRET: z
     .string()
     .min(16, 'JWT_SECRET must be at least 16 characters long'),
@@ -35,9 +45,23 @@ const envSchema = z.object({
   GEMINI_API_KEY: z.string().trim().optional().transform((value) =>
     value && value !== 'YOUR_NEW_API_KEY' ? value : undefined
   ),
-  GEMINI_MODEL: z.string().trim().min(1).default('gemini-2.5-flash'),
+  GEMINI_MODEL: z.string().trim().min(1).default('gemini-3.1-flash-lite'),
   GEMINI_ALLOW_CV_TEXT: z.enum(['true', 'false']).default('false').transform((value) => value === 'true'),
   GEMINI_ALLOW_MATCH_EXPLANATIONS: z.enum(['true', 'false']).default('false').transform((value) => value === 'true'),
+  SMTP_HOST: z.string().trim().optional().transform((value) => (value ? value : undefined)),
+  SMTP_PORT: z.preprocess(
+    (value) => (value === '' || value === undefined ? undefined : value),
+    z.coerce.number().int().min(1).max(65535).default(587)
+  ),
+  SMTP_SECURE: z.enum(['true', 'false']).default('false').transform((value) => value === 'true'),
+  SMTP_USER: z.string().trim().optional().transform((value) => (value ? value : undefined)),
+  SMTP_PASS: z.string().trim().optional().transform((value) => (value ? value : undefined)),
+  SMTP_FROM: z.string().trim().optional().transform((value) => (value ? value : undefined)),
+  FRONTEND_BASE_URL: z
+    .string()
+    .trim()
+    .optional()
+    .transform((value) => (value ? value.replace(/\/+$/, '') : undefined)),
 });
 
 const parsed = envSchema.safeParse(process.env);

@@ -9,6 +9,29 @@ export interface SeekerJobsResponse {
   savedJobIds: string[];
 }
 
+export interface RecommendedCvSummary {
+  fileName: string;
+  fileFormat: 'PDF' | 'DOCX';
+  fileSizeBytes: number;
+  uploadedAt: string;
+  extractionStatus: 'EXTRACTED' | 'CONFIRMED' | 'FAILED';
+  extractedSkills: string[];
+  professionalTitle?: string;
+  educationCount: number;
+  experienceCount: number;
+  certificationsCount: number;
+}
+
+export interface SeekerRecommendedJobsResponse {
+  status: string;
+  hasUploadedCv: boolean;
+  cvStatus: 'NONE' | 'EXTRACTED' | 'CONFIRMED' | 'EXTRACTION_FAILED';
+  cvSummary: RecommendedCvSummary | null;
+  jobs: RecommendedJobItem[];
+  savedJobIds: string[];
+  message?: string;
+}
+
 export interface SeekerJobDetailsResponse {
   status: string;
   job: RecommendedJobItem;
@@ -23,6 +46,12 @@ export interface ToggleSaveJobResponse {
 
 export async function fetchSeekerJobs(): Promise<SeekerJobsResponse> {
   return apiRequest<SeekerJobsResponse>('/jobs', {
+    method: 'GET',
+  });
+}
+
+export async function fetchRecommendedJobs(): Promise<SeekerRecommendedJobsResponse> {
+  return apiRequest<SeekerRecommendedJobsResponse>('/jobs/recommended', {
     method: 'GET',
   });
 }

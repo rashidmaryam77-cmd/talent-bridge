@@ -155,3 +155,61 @@ export async function changePasswordApi(
     },
   });
 }
+
+export async function deleteAccountApi(
+  confirmation: 'DELETE',
+  currentPassword?: string
+): Promise<void> {
+  await ensureCsrfToken();
+  await apiRequest('/auth/account', {
+    method: 'DELETE',
+    body: {
+      confirmation,
+      ...(currentPassword ? { currentPassword } : {}),
+    },
+    suppressSessionExpiredEvent: true,
+  });
+}
+
+export interface PasswordResetRequestResponse {
+  status: string;
+  message: string;
+}
+
+export async function requestPasswordResetApi(
+  email: string
+): Promise<PasswordResetRequestResponse> {
+  return apiRequest<PasswordResetRequestResponse>('/auth/forgot-password', {
+    method: 'POST',
+    body: { email },
+    suppressSessionExpiredEvent: true,
+  });
+}
+
+export async function verifyResetTokenApi(
+  token: string
+): Promise<{ status: string; valid: boolean }> {
+  return apiRequest<{ status: string; valid: boolean }>(
+    `/auth/reset-password/verify?token=${encodeURIComponent(token)}`,
+    {
+      method: 'GET',
+      suppressSessionExpiredEvent: true,
+    }
+  );
+}
+
+export async function resetPasswordApi(
+  token: string,
+  newPassword: string,
+  confirmNewPassword: string
+): Promise<PasswordResetRequestResponse> {
+  return apiRequest<PasswordResetRequestResponse>('/auth/reset-password', {
+    method: 'POST',
+    body: {
+      token,
+      newPassword,
+      confirmNewPassword,
+    },
+    suppressSessionExpiredEvent: true,
+  });
+}

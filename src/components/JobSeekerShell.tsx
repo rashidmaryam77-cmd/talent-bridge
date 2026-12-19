@@ -40,10 +40,6 @@ interface JobSeekerShellProps {
   headerSubtitle: string;
   recommendedJobsCount?: number;
   applicationsCount?: number;
-  searchQuery?: string;
-  onSearchChange?: (query: string) => void;
-  onSearchSubmit?: (query: string) => void;
-  searchPlaceholder?: string;
   onNavigate: (
     route: SeekerDestinationRoute,
     context?: SeekerNavigationContext
@@ -74,10 +70,6 @@ export const JobSeekerShell: React.FC<JobSeekerShellProps> = ({
   headerSubtitle,
   recommendedJobsCount = 0,
   applicationsCount = 0,
-  searchQuery,
-  onSearchChange,
-  onSearchSubmit,
-  searchPlaceholder = 'Search jobs, organizations, skills...',
   onNavigate,
   onNavigateToLanding,
   onLogout,
@@ -130,19 +122,9 @@ export const JobSeekerShell: React.FC<JobSeekerShellProps> = ({
   }, [user.userId]);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [avatarMenuOpen, setAvatarMenuOpen] = useState(false);
-  const [localSearch, setLocalSearch] = useState('');
 
   const notificationRef = useRef<HTMLDivElement | null>(null);
   const avatarMenuRef = useRef<HTMLDivElement | null>(null);
-
-  const effectiveSearch = searchQuery !== undefined ? searchQuery : localSearch;
-  const handleSearchInputChange = (val: string) => {
-    if (onSearchChange) {
-      onSearchChange(val);
-    } else {
-      setLocalSearch(val);
-    }
-  };
 
   const unreadCount = useMemo(
     () => notifications.filter((item) => item.unread).length,
@@ -206,17 +188,6 @@ export const JobSeekerShell: React.FC<JobSeekerShellProps> = ({
     }
     setNotificationsOpen(false);
     onNavigate(item.targetRoute);
-  };
-
-  const handleSearchFormSubmit = (event: React.FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    const trimmed = effectiveSearch.trim();
-    if (!trimmed) return;
-    if (onSearchSubmit) {
-      onSearchSubmit(trimmed);
-    } else {
-      onNavigate('find-jobs', { searchQuery: trimmed });
-    }
   };
 
   const handleSidebarNav = (route: SeekerDestinationRoute) => {
@@ -466,33 +437,8 @@ export const JobSeekerShell: React.FC<JobSeekerShellProps> = ({
               </div>
             </div>
 
-            {/* Right: Search Field + Notification Icon + Profile Avatar Menu */}
+            {/* Right: Notification Icon + Profile Avatar Menu */}
             <div className="flex items-center gap-2 sm:gap-3">
-              <form
-                onSubmit={handleSearchFormSubmit}
-                className="relative hidden md:block md:w-60 lg:w-72"
-              >
-                <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
-                <input
-                  type="search"
-                  value={effectiveSearch}
-                  onChange={(e) => handleSearchInputChange(e.target.value)}
-                  placeholder={searchPlaceholder}
-                  aria-label="Search jobs and opportunities"
-                  className="w-full rounded-xl border border-slate-200 bg-slate-50/80 py-2 pl-9 pr-8 text-xs text-slate-900 placeholder:text-slate-400 transition-colors focus:border-indigo-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-100"
-                />
-                {effectiveSearch && (
-                  <button
-                    type="button"
-                    onClick={() => handleSearchInputChange('')}
-                    className="absolute right-2.5 top-2 rounded p-0.5 text-slate-400 hover:text-slate-700"
-                    aria-label="Clear search"
-                  >
-                    <X className="h-3.5 w-3.5" />
-                  </button>
-                )}
-              </form>
-
               {/* Notification Icon + Interactive Panel */}
               <div ref={notificationRef} className="relative">
                 <button
@@ -734,33 +680,6 @@ export const JobSeekerShell: React.FC<JobSeekerShellProps> = ({
               </div>
             </div>
           </div>
-
-          {/* Mobile Search Bar */}
-          {onSearchChange && (
-            <div className="border-t border-slate-100 px-4 py-2.5 md:hidden">
-              <form onSubmit={handleSearchFormSubmit} className="relative">
-                <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
-                <input
-                  type="search"
-                  value={effectiveSearch}
-                  onChange={(e) => handleSearchInputChange(e.target.value)}
-                  placeholder={searchPlaceholder}
-                  aria-label="Search jobs and opportunities"
-                  className="w-full rounded-xl border border-slate-200 bg-slate-50 py-2 pl-9 pr-8 text-xs text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-100"
-                />
-                {effectiveSearch && (
-                  <button
-                    type="button"
-                    onClick={() => handleSearchInputChange('')}
-                    className="absolute right-2.5 top-2 rounded p-0.5 text-slate-400 hover:text-slate-700"
-                    aria-label="Clear search"
-                  >
-                    <X className="h-3.5 w-3.5" />
-                  </button>
-                )}
-              </form>
-            </div>
-          )}
         </header>
 
         {/* Page Content */}

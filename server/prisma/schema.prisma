@@ -209,6 +209,19 @@ model organizations {
   @@index([owner_user_id], map: "ix_organizations_owner_user_id")
 }
 
+model password_reset_tokens {
+  token_id   Int       @id @default(autoincrement())
+  user_id    Int
+  token_hash String    @unique(map: "sqlite_autoindex_password_reset_tokens_1")
+  expires_at DateTime
+  used_at    DateTime?
+  created_at DateTime  @default(now())
+  users      users     @relation(fields: [user_id], references: [user_id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([user_id], map: "ix_password_reset_tokens_user_id")
+  @@index([expires_at], map: "ix_password_reset_tokens_expires_at")
+}
+
 model professional_fields {
   field_id                 Int                        @id @default(autoincrement())
   field_name               String                     @unique(map: "sqlite_autoindex_professional_fields_1")
@@ -280,6 +293,7 @@ model users {
   job_seeker_profiles        job_seeker_profiles?
   notifications              notifications[]
   organizations              organizations[]
+  password_reset_tokens      password_reset_tokens[]
 }
 
 model vacancies {

@@ -1,3 +1,17 @@
+export interface NotificationPreferences {
+  applicationStatusUpdates: boolean;
+  newJobRecommendations: boolean;
+  relevantJobAlerts: boolean;
+  accountSecurityAlerts: boolean;
+}
+
+export const DEFAULT_NOTIFICATION_PREFERENCES: NotificationPreferences = {
+  applicationStatusUpdates: true,
+  newJobRecommendations: true,
+  relevantJobAlerts: true,
+  accountSecurityAlerts: true,
+};
+
 export interface StoredProfileMetadata {
   headline: string;
   phone: string;
@@ -10,6 +24,7 @@ export interface StoredProfileMetadata {
   preferredField: string;
   preferredEmploymentType: string;
   expectedSalary: string;
+  notificationPreferences?: NotificationPreferences;
 }
 
 const DEFAULT_METADATA: StoredProfileMetadata = {
@@ -76,6 +91,28 @@ export function parseProfileSummaryMetadata(
             : fallbackJobType || DEFAULT_METADATA.preferredEmploymentType,
         expectedSalary:
           typeof parsed.expectedSalary === 'string' ? parsed.expectedSalary : '',
+        notificationPreferences:
+          parsed.notificationPreferences &&
+          typeof parsed.notificationPreferences === 'object'
+            ? {
+                applicationStatusUpdates:
+                  typeof parsed.notificationPreferences.applicationStatusUpdates === 'boolean'
+                    ? parsed.notificationPreferences.applicationStatusUpdates
+                    : true,
+                newJobRecommendations:
+                  typeof parsed.notificationPreferences.newJobRecommendations === 'boolean'
+                    ? parsed.notificationPreferences.newJobRecommendations
+                    : true,
+                relevantJobAlerts:
+                  typeof parsed.notificationPreferences.relevantJobAlerts === 'boolean'
+                    ? parsed.notificationPreferences.relevantJobAlerts
+                    : true,
+                accountSecurityAlerts:
+                  typeof parsed.notificationPreferences.accountSecurityAlerts === 'boolean'
+                    ? parsed.notificationPreferences.accountSecurityAlerts
+                    : true,
+              }
+            : { ...DEFAULT_NOTIFICATION_PREFERENCES },
       };
     } catch {
       // Fall back to plain-text parsing below

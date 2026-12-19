@@ -29,6 +29,8 @@ export interface UploadCvRequestPayload {
   fileFormat: 'PDF' | 'DOCX';
   fileSizeBytes: number;
   fileContentBase64?: string;
+  extractionMode?: 'local' | 'gemini';
+  geminiConsent?: boolean;
 }
 
 export interface UploadCvResponse {
@@ -38,11 +40,13 @@ export interface UploadCvResponse {
   extractedData: ExtractedCvReviewPayload;
   uncertainFields: Record<string, string>;
   extractionSource: 'gemini' | 'heuristic';
+  fallbackNotice?: string;
 }
 
 export interface GetSavedCvResponse {
   status: string;
   cvSummary: UploadedCvSummary | null;
+  geminiAvailable?: boolean;
 }
 
 export interface ConfirmCvResponse {
@@ -71,11 +75,22 @@ export function readFileAsBase64(file: File): Promise<string> {
   });
 }
 
-export async function fetchSavedCv(): Promise<UploadedCvSummary | null> {
+export async function fetchCvStatus(): Promise<{
+  cvSummary: UploadedCvSummary | null;
+  geminiAvailable: boolean;
+}> {
   const response = await apiRequest<GetSavedCvResponse>('/cv', {
     method: 'GET',
   });
-  return response.cvSummary;
+  return {
+    cvSummary: response.cvSummary,
+    geminiAvailable: Boolean(response.geminiAvailable),
+  };
+}
+
+export async function fetchSavedCv(): Promise<UploadedCvSummary | null> {
+  const status = await fetchCvStatus();
+  return status.cvSummary;
 }
 
 export async function uploadAndExtractCv(

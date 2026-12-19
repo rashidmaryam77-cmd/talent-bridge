@@ -6,9 +6,11 @@ import {
   getEmployerApplicationDetails,
   getEmployerOrganization,
   getEmployerOverview,
+  getEmployerSettings,
   scheduleEmployerInterview,
   updateEmployerApplicationStatus,
   updateEmployerOrganization,
+  updateEmployerSettings,
   updateEmployerVacancy,
   updateEmployerVacancyStatus,
 } from '../services/employer.service.js';
@@ -17,6 +19,7 @@ import type {
   ExtractVacancyInput,
   ScheduleInterviewInput,
   UpdateApplicationStatusInput,
+  UpdateEmployerSettingsInput,
   UpdateOrganizationInput,
   UpdateVacancyInput,
   UpdateVacancyStatusInput,
@@ -78,19 +81,60 @@ export const updateOrganization = async (
   }
 };
 
+export const getSettings = async (
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> => {
+  try {
+    const settings = await getEmployerSettings(req.user!.userId);
+    res.status(200).json({
+      status: 'ok',
+      ...settings,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const updateSettings = async (
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> => {
+  try {
+    const userId = req.user!.userId;
+    const settings = await updateEmployerSettings(
+      userId,
+      req.body as UpdateEmployerSettingsInput
+    );
+    const user = await buildSafeUser(userId);
+    res.status(200).json({
+      status: 'ok',
+      message: 'Employer settings saved successfully.',
+      ...settings,
+      user,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
 export const extractVacancyRequirements = async (
   req: Request,
   res: Response,
   next: NextFunction
 ): Promise<void> => {
   try {
-    const requirements = await extractVacancyRequirementsFromText(
+    const result = await extractVacancyRequirementsFromText(
       req.user!.userId,
       req.body as ExtractVacancyInput
     );
     res.status(200).json({
       status: 'ok',
-      requirements,
+      requirements: result.requirements,
+      extractedFields: result.extractedFields,
+      usedOcr: result.usedOcr ?? false,
     });
   } catch (error) {
     next(error);

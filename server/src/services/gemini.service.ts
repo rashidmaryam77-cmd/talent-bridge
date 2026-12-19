@@ -5,6 +5,9 @@ const GEMINI_TIMEOUT_MS = 20_000;
 
 export type GeminiFailureReason =
   | 'missing_configuration'
+  | 'quota_or_rate_limited'
+  | 'invalid_credentials'
+  | 'model_unavailable'
   | 'http_error'
   | 'timeout'
   | 'invalid_json'
@@ -30,7 +33,7 @@ function logGeminiFailure(
 /** Calls Gemini and returns validated JSON or a safe, non-sensitive failure reason. */
 export async function generateGeminiJson<T>(
   prompt: string,
-  schema: z.ZodType<T>,
+  schema: z.ZodType<T, z.ZodTypeDef, unknown>,
   feature: string
 ): Promise<GeminiJsonResult<T>> {
   const apiKey = env.GEMINI_API_KEY;
@@ -58,8 +61,16 @@ export async function generateGeminiJson<T>(
       }
     );
     if (!response.ok) {
-      logGeminiFailure(feature, 'http_error', response.status);
-      return { ok: false, reason: 'http_error' };
+      const reason: GeminiFailureReason =
+        response.status === 429
+          ? 'quota_or_rate_limited'
+          : response.status === 401 || response.status === 403
+            ? 'invalid_credentials'
+            : response.status === 404
+              ? 'model_unavailable'
+              : 'http_error';
+      logGeminiFailure(feature, reason, response.status);
+      return { ok: false, reason };
     }
 
     let payload: unknown;
