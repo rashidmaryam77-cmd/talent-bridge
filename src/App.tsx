@@ -3000,27 +3000,27 @@ export const App: React.FC = () => {
     user: AuthenticatedUser,
     _rememberMe: boolean
   ) => {
-    setSeekerProfile(INITIAL_JOB_SEEKER_PROFILE);
-    setSavedCv(null);
-    setSavedJobIds([]);
-    setJobListings([]);
-    setIneligibleJobs([]);
-    setRecommendedJobs([]);
-    setHasUploadedCvForRecs(false);
-    setRecommendedCvStatus('NONE');
-    setRecommendedCvSummary(null);
-    setRecommendedJobsLoading(false);
-    setRecommendedJobsError(null);
-    setRecommendedJobsMessage(null);
-    setSharedApplications([]);
-    setEmployerVacancies([]);
-    setEmployerOrganization(null);
-    setEmployerCandidates(null);
-    setAccountDataError(null);
-    setAccountDataLoading(false);
+    if (currentUser?.userId !== user.userId || currentUser?.role !== user.role) {
+      setSeekerProfile(INITIAL_JOB_SEEKER_PROFILE);
+      setSavedCv(null);
+      setSavedJobIds([]);
+      setJobListings([]);
+      setIneligibleJobs([]);
+      setRecommendedJobs([]);
+      setHasUploadedCvForRecs(false);
+      setRecommendedCvStatus('NONE');
+      setRecommendedCvSummary(null);
+      setRecommendedJobsLoading(false);
+      setRecommendedJobsError(null);
+      setRecommendedJobsMessage(null);
+      setSharedApplications([]);
+      setEmployerVacancies([]);
+      setEmployerOrganization(null);
+      setEmployerCandidates(null);
+      setAccountDataError(null);
+      setAccountDataLoading(false);
+    }
     setCurrentUser(user);
-    setEmployerOrganization(null);
-    setEmployerCandidates(null);
     setLoginRedirectNotice(null);
     setDashboardAccessNotice(null);
     setSeekerNavContext(null);
