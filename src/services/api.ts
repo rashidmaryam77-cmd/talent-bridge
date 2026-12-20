@@ -1,13 +1,16 @@
 /**
  * Centralized HTTP API service for TalentBridge AI frontend.
- * Configured via VITE_API_BASE_URL (defaults to http://localhost:5000/api).
+ * Configured via VITE_API_BASE_URL (defaults to same-origin '/api', which Vite
+ * proxies to the Express backend on port 5000 in development and Express serves
+ * directly in production).
  * Uses HTTP-only cookies (`credentials: 'include'`) and double-submit CSRF tokens;
  * never stores authentication secrets in localStorage.
  */
 
 export const API_BASE_URL: string =
-  (import.meta.env.VITE_API_BASE_URL as string | undefined)?.replace(/\/+$/, '') ||
-  'http://localhost:5000/api';
+  (import.meta.env.VITE_API_BASE_URL as string | undefined)
+    ?.trim()
+    .replace(/\/+$/, '') || '/api';
 
 const CSRF_COOKIE_NAME = 'tb_csrf_token';
 const STATE_CHANGING_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
@@ -93,9 +96,11 @@ export async function apiRequest<T>(
     }
   }
 
+  const normalizedPath = path.startsWith('/') ? path : `/${path}`;
+
   let response: Response;
   try {
-    response = await fetch(`${API_BASE_URL}${path}`, {
+    response = await fetch(`${API_BASE_URL}${normalizedPath}`, {
       ...rest,
       method: upperMethod,
       credentials: 'include',
@@ -109,7 +114,7 @@ export async function apiRequest<T>(
     });
   } catch {
     throw new ApiError(
-      'Unable to reach the TalentBridge AI backend API. Ensure the Express server is running on http://localhost:5000.',
+      'Unable to reach the TalentBridge AI backend API. Ensure the Express server is running on port 5000.',
       0,
       true
     );
